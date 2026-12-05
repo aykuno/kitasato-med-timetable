@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noai, noimageai">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#102e30">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; frame-src https://maps.google.com https://www.google.com; form-action 'none'; base-uri 'none'">
+  <title>保護されたページ</title>
+  <link rel="stylesheet" href="./app/styles.css">
+  <link rel="stylesheet" href="./gate.css">
+  <script type="module" src="./unlock.js"></script>
+</head>
+<body class="locked">
+  <main class="gate" id="gate" aria-labelledby="gate-title">
+    <span class="gate-mark" aria-hidden="true"><i></i></span>
+    <h1 id="gate-title">パスワードで開く</h1>
+    <form id="unlock-form">
+      <label for="password">閲覧パスワード</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button type="submit">開く</button>
+      <p role="status" id="unlock-status"></p>
+    </form>
+    <noscript>閲覧にはJavaScriptが必要です。</noscript>
+  </main>
+</body>
+</html>

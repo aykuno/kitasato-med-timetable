@@ -1,0 +1,13 @@
+body.locked { display: grid; place-items: center; min-height: 100dvh; padding: 1rem; background: #edf5f0; }
+.gate { width: min(100%, 24rem); min-height: auto; padding: 1.5rem; background: #fff; border: 1px solid #d4e4dc; border-radius: 1.15rem; box-shadow: 0 .7rem 2.5rem #102e3010; }
+.gate-mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; background: #e3f4ed; border-radius: .7rem; color: #126c5e; margin-bottom: .75rem; }
+.gate-mark i { position: relative; width: 1.12rem; height: .8rem; border-radius: .15rem; background: currentColor; transform: translateY(.19rem); }
+.gate-mark i::before { content: ""; position: absolute; inset: -.5rem .19rem .5rem; border: 2px solid; border-radius: .45rem .45rem 0 0; }
+.gate h1 { font-size: 1.35rem; margin-bottom: 1.1rem; }
+.gate label, .gate input, .gate button { display: block; width: 100%; }
+.gate label { margin-bottom: .35rem; font-size: .9rem; font-weight: 700; }
+.gate input, .gate button { min-height: 2.8rem; border-radius: .55rem; padding: .55rem .65rem; }
+.gate input { color: #182d2d; border: 1px solid #9dbab0; }
+.gate button { color: #fff; background: #126c5e; border: 0; font-weight: 740; margin-top: .7rem; }
+.gate button:disabled { opacity: .65; cursor: wait; }
+#unlock-status { min-height: 1.2rem; margin-top: .55rem; color: #713143; font-size: .84rem; }
