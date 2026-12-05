@@ -242,7 +242,6 @@ dialog::backdrop { background: #122a2b83; }
 .venue-route ol { margin: .55rem 0; padding-left: 1.35rem; font-size: .88rem; line-height: 1.6; }
 .venue-route li + li { margin-top: .25rem; }
 .venue-route-sources { display: flex; flex-wrap: wrap; align-items: center; gap: .28rem .75rem; font-size: .78rem; }
-.venue-external-map { display: block; width: 100%; height: 15rem; border: 1px solid var(--line); margin-block: .6rem; border-radius: .55rem; }
 .office-card button { margin-left: .6rem; color: var(--green); }
 .search-room { display: flex; gap: .4rem .7rem; flex-wrap: wrap; align-items: center; margin-block: .25rem .65rem; color: var(--green); font-size: .87rem; }
 .dialog-top { position: sticky; top: 0; z-index: 1; }

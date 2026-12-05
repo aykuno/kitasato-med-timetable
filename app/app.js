@@ -146,12 +146,10 @@ function start(data, mapUrls) {
     const campus = route.point ? mapFigure('campus-route', '新M号館と目的地の位置を示した構内図', 'campus', 1, [
       { point: route.point, label: route.label }, { point: [32, 46.5], label: '新M号館', origin: true },
     ]) : '';
-    const map = place.externalMap ? `<iframe class="venue-external-map" title="${safe(place.room)}の周辺地図" src="${safe(place.externalMap)}" loading="lazy" referrerpolicy="no-referrer"></iframe>` : '';
     return `<section class="venue-route">
       <h3>新M号館からの行き方</h3>
       ${campus}
       <ol>${route.steps.map(step => `<li>${safe(step)}</li>`).join('')}</ol>
-      ${map}
       <div class="venue-route-sources">
         ${route.directions ? `<a href="${safe(route.directions)}" target="_blank" rel="noopener noreferrer">徒歩ルートを地図アプリで開く</a>` : ''}
         ${(route.sources ?? ['medEntrances']).map(key => sourceLink(key)).join('')}
