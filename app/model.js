@@ -62,8 +62,10 @@ export function nextShownDay(data, date, direction) {
 export function eventsOn(data, grade, date) {
   return data.events.filter(event => {
     if (event.grade !== grade) return false;
-    if (event.kind === 'rotation') return !isWeekend(date) && event.activeFrom <= date && date <= event.activeTo;
-    if (event.kind === 'period') return !isWeekend(date) && event.start <= date && date <= event.end;
+    if (event.kind === 'rotation') return !isWeekend(date) && event.activeFrom <= date && date <= event.activeTo &&
+      !event.excludedDates?.includes(date);
+    if (event.kind === 'period') return (!isWeekend(date) || (event.weekend && date === event.start)) &&
+      event.start <= date && date <= event.end;
     if (isWeekend(date) && !event.weekend && event.kind !== 'lesson') return false;
     return event.date === date;
   }).sort((a, b) => (a.periods?.[0] ?? 99) - (b.periods?.[0] ?? 99));
@@ -76,7 +78,7 @@ export function dayPlan(data, grade, date) {
   const filled = new Set(events.flatMap(event => event.periods ?? []));
   const ended = data.lectureEnd?.[grade];
   return {
-    status: day?.kind === 'slots' || day?.kind === 'rotation' ? day.kind :
+    status: ['slots', 'rotation', 'overview'].includes(day?.kind) ? day.kind :
       events.length ? 'partial' : ended && ended < date && date <= `${data.year + 1}-03-31` ? 'lecture-ended' :
         isWeekend(date) ? 'unknown' : day?.kind ?? 'unknown',
     events,

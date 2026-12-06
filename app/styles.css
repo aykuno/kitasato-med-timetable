@@ -255,24 +255,36 @@ dialog::backdrop { background: #122a2b83; }
 .venue-route summary { min-height: 1.6rem; }
 .venue-detail > .pill { margin-top: .2rem; }
 .venue-detail { margin-bottom: .45rem; }
-.chart-axis, .chart-row { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); align-items: center; gap: .4rem; }
-.cinema-chart { padding: .5rem .65rem; background: #102e30; color: #e9f3f0; border-radius: .85rem; }
-.chart-axis { color: #c0dcd6; font-size: .77rem; }
-.chart-axis div { display: flex; justify-content: space-between; align-items: center; min-height: 1.7rem; font-variant-numeric: tabular-nums; }
-.chart-row { border-top: 1px solid #446564; padding-block: .22rem; }
-.chart-track { position: relative; height: calc(var(--lanes) * 1.8rem); width: 100%; overflow: hidden; border-inline: 1px solid #416463; background: repeating-linear-gradient(to right, transparent 0 calc(33.333% - 1px), #416463 calc(33.333% - 1px) 33.333%); }
-.chart-empty { position: relative; display: inline-block; z-index: 0; margin: .25rem .35rem; color: #c0dcd6; font-size: .72rem; }
-.time-block { position: absolute; left: min(var(--left), calc(100% - .8rem)); top: calc(var(--lane) * 1.8rem + .12rem); width: max(.8rem, var(--length)); height: 1.52rem; border-radius: .23rem; padding: .09rem .16rem; border: 1px solid #14353855; text-align: left; }
+.cinema-chart { --time-column: 2.75rem; padding: .55rem .42rem .8rem; background: #102e30; color: #e9f3f0; border-radius: .85rem; }
+.chart-head, .chart-body { display: grid; grid-template-columns: var(--time-column) repeat(var(--chart-columns), minmax(0, 1fr)); }
+.chart-head { place-items: center; margin-bottom: .75rem; font-size: .75rem; }
+.chart-head > span:first-child { color: #c0dcd6; }
+.chart-head .grade-badge { min-width: 0; width: min(100% - .2rem, 2.5rem); }
+.chart-body { position: relative; height: calc(var(--hours) * 2.7rem); }
+.chart-times { position: relative; color: #c0dcd6; font-size: .69rem; font-variant-numeric: tabular-nums; }
+.chart-times time { position: absolute; top: var(--top); right: .28rem; transform: translateY(-50%); }
+.chart-guide { position: absolute; pointer-events: none; top: var(--top); left: var(--time-column); right: 0; border-top: 1px solid #416463; }
+.chart-track { position: relative; min-width: 0; border-left: 1px solid #416463; }
+.chart-track:last-child { border-right: 1px solid #416463; }
+.chart-undated { display: block; margin: .25rem .12rem; color: #c0dcd6; text-align: center; font-size: .68rem; overflow-wrap: anywhere; }
+.time-block { position: absolute; left: var(--left); top: min(var(--top), calc(100% - .9rem)); width: var(--width); height: max(.9rem, var(--length)); border-radius: .23rem; padding: .08rem .12rem; border: 1px solid #14353855; overflow: hidden; text-align: left; }
 .time-block.g1 { background: #d0eee4; color: #145642; }
-.time-block span { display: block; font-size: .71rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.time-block span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: .68rem; line-height: 1.18; overflow: hidden; overflow-wrap: anywhere; }
 .time-block:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .time-board { display: grid; gap: .65rem; margin-top: .7rem; }
 .time-group h3, .faculty-day h3 { margin: 0; padding: .48rem .7rem; color: #15594c; background: #e6f2eb; font-size: .94rem; }
 .time-other h2 { font-size: 1rem; margin: .85rem 0 .48rem; }
 .time-other .grade-header h3 { font-size: .95rem; }
+.time-other .grade-card { scroll-margin-top: 4rem; }
 .teacher-field { margin-bottom: .55rem; }
+.teacher-directory { max-height: min(58dvh, 26rem); overflow: auto; padding: .65rem; border: 1px solid var(--line); border-radius: .75rem; background: #fff; }
+.teacher-directory section + section { margin-top: .7rem; }
+.teacher-directory h2 { color: var(--muted); font-size: .82rem; margin: 0 0 .3rem; }
 .teacher-picks { display: flex; flex-wrap: wrap; gap: .45rem; }
 .teacher-picks button { min-height: 2.65rem; }
+.year-months { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: .8rem; }
+.year-months button { min-height: 2.75rem; }
+.year-months small { display: block; color: var(--muted); }
 .faculty-name { margin-top: .8rem; }
 .faculty-name small { font-size: .8em; color: var(--muted); }
 .faculty-week { display: grid; gap: .55rem; }

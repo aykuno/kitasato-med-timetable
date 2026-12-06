@@ -20,17 +20,24 @@ function start(data, mapUrls) {
   const schedule = document.querySelector('#schedule');
   const dialog = document.querySelector('#detail');
 
-  const hasCoverage = date => grades.some(grade => ['slots', 'rotation', 'partial'].includes(dayPlan(data, grade, date).status));
+  const hasCoverage = date => grades.some(grade => ['slots', 'rotation', 'overview', 'partial'].includes(dayPlan(data, grade, date).status));
   const inRange = date => data.range.start <= date && date <= data.range.end;
   let pinned = 0;
   try { pinned = Number(localStorage.getItem('kitasato-grade')); } catch { /* Browser storage is optional. */ }
   const state = { view: 'today', date: tokyoToday(), pin: grades.includes(pinned) ? pinned : 0, weekGrade: 0, searchGrade: 0, query: '', roomFilter: '', placeQuery: '', facultyQuery: '', facultyTeacher: '', dayMode: 'list' };
   const eventIndex = new Map(data.events.map(event => [event.id, event]));
+  const kanaKey = value => value.normalize('NFKC').replace(/[ァ-ヶ]/g, char => String.fromCharCode(char.charCodeAt(0) - 96));
+  const teacherReading = name => data.teacherReadings?.[name] ?? (/^[ぁ-ゖァ-ヶー・\s]+$/.test(name) ? name : '');
+  const collator = new Intl.Collator('ja');
   const teacherNames = [...new Set([
     ...data.events.flatMap(event => event.instructors ?? []),
     ...data.attendance.map(record => record.teacher),
     ...data.officeHours.map(record => record.teacher),
-  ])].sort((a, b) => a.localeCompare(b, 'ja'));
+  ])].sort((a, b) => {
+    const first = teacherReading(a);
+    const second = teacherReading(b);
+    return Number(!first) - Number(!second) || collator.compare(kanaKey(first), kanaKey(second)) || collator.compare(a, b);
+  });
   const eventDate = event => event.kind === 'rotation' || event.kind === 'period' ? event.start : event.date;
   const yearLabel = date => Number(date.slice(0, 4)) + '年' + dateLabel(date);
   const showableEvent = event => !event.date || !isWeekend(event.date) || event.weekend || ['lesson', 'period'].includes(event.kind);
@@ -91,6 +98,7 @@ function start(data, mapUrls) {
   }
 
   function statusMessage(plan, date) {
+    if (plan.status === 'overview') return '<p class="status-row">年間時間表の記載</p>';
     if (plan.status === 'lecture-ended') return '<p class="status-row">この日付の予定は公開資料に掲載されていません。</p>';
     if (plan.status === 'unknown') {
       const coveredPeriod = inRange(date);
@@ -230,7 +238,7 @@ function start(data, mapUrls) {
 
   function showAbout() {
     showDialog(data.year + '年度資料版', `<h2 id="detail-title">収録範囲・資料一覧</h2>
-      <p class="detail-when">${rangeLabel(data.range.start, data.range.end)}を中心に公開資料の講義・実習を収録しています。5・6年は年度の主要予定も参照できます。</p>
+      <p class="detail-when">${yearLabel(data.range.start)}〜${yearLabel(data.range.end)}の公開資料を収録しています。年間時間表と週間時間表の出典は予定詳細に表示します。</p>
       <section class="detail-section"><h3>表示の意味</h3>
         <dl class="legend"><dt>空き</dt><dd>掲載された時限の欄が空白です。</dd>
         <dt>場所未掲載</dt><dd>予定の記載があり、個別の場所は資料から確定できません。</dd>
@@ -266,6 +274,14 @@ function start(data, mapUrls) {
       }).join('');
     showDialog(grade + '年', `<h2 id="detail-title">${grade}年の年度予定</h2>
       <p class="detail-when">${data.year}年度の公開資料から確認できた主な予定</p><ul class="annual-list">${rows}</ul>`);
+  }
+
+  function showYearMonths() {
+    const months = Array.from({ length: 12 }, (_, index) => shiftMonth(`${data.year}-04-01`, index));
+    showDialog(data.year + '年度', `<h2 id="detail-title">年度の月を選ぶ</h2>
+      <div class="year-months">${months.map(date => `<button type="button" class="pill" data-year-month="${date}">
+        ${Number(date.slice(5, 7))}月${date.startsWith(String(data.year)) ? '' : `<small>${data.year + 1}年</small>`}
+      </button>`).join('')}</div>`);
   }
 
   function clockGuide() {
@@ -317,7 +333,7 @@ function start(data, mapUrls) {
       const items = entries.filter(event => event.kind !== 'rotation');
       if (!entries.length && grade !== 6) return '';
       if (isWeekend(date) && !entries.length) return '';
-      return `<section class="grade-card"><header class="grade-header">${gradeBadge(grade)}<h3>${grade}年</h3></header>
+      return `<section class="grade-card" id="untimed-grade-${grade}"><header class="grade-header">${gradeBadge(grade)}<h3>${grade}年</h3></header>
         ${gradeContext(grade, date)}
         ${items.map(event => eventRow(event)).join('')}
         ${rotations.length ? rotationRows(rotations, false) : ''}
@@ -334,29 +350,44 @@ function start(data, mapUrls) {
     const early = Math.min(9 * 60, ...spans.map(([start]) => Math.floor(minutes(start) / 60) * 60));
     const late = Math.max(18 * 60, ...spans.map(([, end]) => Math.ceil(minutes(end) / 60) * 60));
     const pct = mins => 100 * (mins - early) / (late - early);
-    const ticks = Array.from({ length: 4 }, (_, i) => Math.round(early + (late - early) * i / 3));
-    const timeLabel = mins => Math.floor(mins / 60) + ':' + String(mins % 60).padStart(2, '0');
-    const rows = plans.map(([grade, plan]) => {
+    const hours = (late - early) / 60;
+    const ticks = Array.from({ length: hours + 1 }, (_, index) => early + index * 60);
+    const columns = plans.filter(([, plan]) => !isWeekend(date) || plan.events.length).map(([grade, plan]) => {
       const entries = timed.filter(({ event }) => event.grade === grade);
-      if (isWeekend(date) && !plan.events.length) return '';
       const bars = entries.flatMap(({ event, spans }) => spans.map(([start, end]) =>
         ({ event, start: minutes(start), end: minutes(end) }))).sort((a, b) => a.start - b.start || a.end - b.end);
-      const lanes = [];
-      const blocks = bars.map(({ event, start, end }) => {
-        let lane = lanes.findIndex(previous => previous <= start);
-        if (lane === -1) lane = lanes.length;
-        lanes[lane] = Math.max(end, start + 8);
-        const label = `${event.title} ${eventTime(data, event)}`;
+      const groups = [];
+      for (const bar of bars) {
+        let group = groups.at(-1);
+        if (!group || bar.start >= group.end) {
+          group = { end: 0, lanes: [], bars: [] };
+          groups.push(group);
+        }
+        let lane = group.lanes.findIndex(previous => previous <= bar.start);
+        if (lane === -1) lane = group.lanes.length;
+        const through = Math.max(bar.end, bar.start + 8);
+        group.lanes[lane] = through;
+        group.end = Math.max(group.end, through);
+        group.bars.push({ ...bar, lane });
+      }
+      const blocks = groups.map(group => group.bars.map(({ event, start, end, lane }) => {
+        const label = `${grade}年 ${event.title} ${eventTime(data, event)}`;
+        const laneWidth = 100 / group.lanes.length;
         return `<button class="time-block g${grade}" type="button" data-event="${safe(event.id)}" title="${safe(label)}" aria-label="${safe(label)}"
-          style="--left:${pct(start)}%;--length:${pct(end) - pct(start)}%;--lane:${lane}"><span>${safe(event.title)}</span></button>`;
-      }).join('');
-      return `<div class="chart-row">${gradeBadge(grade)}
-        <div class="chart-track" style="--lanes:${Math.max(1, lanes.length)}">${blocks || '<span class="chart-empty">時刻付きの掲載なし</span>'}</div>
-      </div>`;
-    }).join('');
-    return `<section class="cinema-chart" aria-label="学年別の時刻表">
-      <div class="chart-axis"><span>学年</span><div>${ticks.map(tick => `<time>${timeLabel(tick)}</time>`).join('')}</div></div>
-      ${rows}
+          style="--top:${pct(start)}%;--length:${pct(end) - pct(start)}%;--left:${lane * laneWidth}%;--width:${laneWidth}%">
+          <span>${safe(event.title)}</span></button>`;
+      }).join('')).join('');
+      const undated = !blocks && plan.events.length ? `<a class="chart-undated" href="#untimed-grade-${grade}">
+        ${plan.events.some(event => event.kind === 'rotation') ? '臨床実習' : '時刻指定なし'}</a>` : '';
+      return { grade, blocks, undated };
+    });
+    return `<section class="cinema-chart" aria-label="学年別の時刻表。縦に時刻、横に学年" style="--chart-columns:${columns.length};--hours:${hours}">
+      <div class="chart-head"><span>時刻</span>${columns.map(({ grade }) => gradeBadge(grade)).join('')}</div>
+      <div class="chart-body">
+        <div class="chart-times">${ticks.map(tick => `<time style="--top:${pct(tick)}%">${tick / 60}:00</time>`).join('')}</div>
+        ${ticks.map(tick => `<span class="chart-guide" aria-hidden="true" style="--top:${pct(tick)}%"></span>`).join('')}
+        ${columns.map(({ grade, blocks, undated }) => `<div class="chart-track" aria-label="${grade}年">${blocks}${undated}</div>`).join('')}
+      </div>
     </section>`;
   }
 
@@ -457,10 +488,19 @@ function start(data, mapUrls) {
     const teacher = state.facultyTeacher;
     if (!teacher) {
       const query = state.facultyQuery.trim();
-      const matches = query ? teacherNames.filter(name => nameMatches(name, query)) : [];
-      schedule.innerHTML = matches.length
-        ? `<div class="teacher-picks">${matches.map(name => `<button type="button" class="pill" data-teacher="${safe(name)}">${safe(name)}</button>`).join('')}</div>`
-        : `<p class="message empty">${query ? '該当する教員は見つかりませんでした。' : '教員名を入力して、表示する先生を選んでください。'}</p>`;
+      const matches = teacherNames.filter(name => !query || nameMatches(name, query) || nameMatches(teacherReading(name), query));
+      const rows = ['あいうえお', 'かきくけこがぎぐげご', 'さしすせそざじずぜぞ', 'たちつてとだぢづでど', 'なにぬねの',
+        'はひふへほばびぶべぼぱぴぷぺぽ', 'まみむめも', 'やゆよ', 'らりるれろ', 'わゐゑをん'];
+      const byRow = new Map([...rows.map(row => [row[0] + '行', []]), ['読み未確認', []]]);
+      for (const name of matches) {
+        const initial = kanaKey(teacherReading(name))[0];
+        const row = initial && rows.find(row => row.includes(initial));
+        byRow.get(row ? row[0] + '行' : '読み未確認').push(name);
+      }
+      schedule.innerHTML = matches.length ? `<div class="teacher-directory" aria-label="教員の候補">
+        ${[...byRow].filter(([, names]) => names.length).map(([row, names]) => `<section>
+          <h2>${row}</h2><div class="teacher-picks">${names.map(name => `<button type="button" class="pill" data-teacher="${safe(name)}">${safe(name)}</button>`).join('')}</div>
+        </section>`).join('')}</div>` : '<p class="message empty">該当する教員は見つかりませんでした。</p>';
       return;
     }
     const teacherEvents = data.events.filter(event => event.instructors?.includes(teacher) && showableEvent(event));
@@ -518,7 +558,7 @@ function start(data, mapUrls) {
     const title = isFaculty ? '教員の時間割' : isMonth ? '月間時間割' : isWeek ? '週間時間割' : '日別時間割';
     const target = isMonth ? '月' : weekMode ? '週' : '日';
     const personField = isFaculty ? `<label class="search-field teacher-field"><i class="icon icon-search" aria-hidden="true"></i>
-      <input id="faculty-query" type="search" autocomplete="off" aria-label="教員名" placeholder="教員名で検索" value="${safe(state.facultyQuery)}"></label>` : '';
+      <input id="faculty-query" type="search" autocomplete="off" aria-label="教員名" placeholder="教員名・読みで検索" value="${safe(state.facultyQuery)}"></label>` : '';
     controls.innerHTML = `<div class="view-title"><div>
       <h1>${title}</h1><p>${Number((weekMode ? week[0] : state.date).slice(0, 4))}年</p>
     </div><button type="button" class="pill" data-action="current">${isMonth ? '今月' : weekMode ? '今週' : '本日'}</button></div>
@@ -548,8 +588,9 @@ function start(data, mapUrls) {
       if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    archive.innerHTML = `<aside class="archive"><span><strong>${data.year}年度資料</strong> ${rangeLabel(data.range.start, data.range.end)}中心</span>
-      <span class="archive-links"><button type="button" class="text-button" data-annual="5">5年の年度予定</button>
+    archive.innerHTML = `<aside class="archive"><span><strong>${data.year}年度資料</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
+      <span class="archive-links"><button type="button" class="text-button" data-year-months>月を選ぶ</button>
+      <button type="button" class="text-button" data-annual="5">5年の年度予定</button>
       <button type="button" class="text-button" data-annual="6">6年の年度予定・模試</button></span></aside>`;
     renderControls();
     if (state.view === 'today') renderToday();
@@ -566,6 +607,15 @@ function start(data, mapUrls) {
     if (button.id === 'about') return showAbout();
     if (button.dataset.event) return showEvent(eventIndex.get(button.dataset.event));
     if (button.dataset.place) return showPlace(button.dataset.place);
+    if (button.hasAttribute('data-year-months')) return showYearMonths();
+    if (button.dataset.yearMonth) {
+      dialog.close();
+      state.view = 'month';
+      state.date = button.dataset.yearMonth;
+      render();
+      schedule.querySelector('[aria-pressed="true"]')?.focus();
+      return;
+    }
     if (button.dataset.annual) return showAnnual(Number(button.dataset.annual));
     if (button.dataset.annualEvent) return showEvent(eventIndex.get(button.dataset.annualEvent));
     if (button.dataset.dayMode) {
