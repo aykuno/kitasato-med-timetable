@@ -44,13 +44,27 @@ export function dateLabel(date) {
 }
 
 export const weekday = date => dayFormatter.format(utcDate(date));
+export const isWeekend = date => utcDate(date).getUTCDay() % 6 === 0;
 export const rangeLabel = (start, end) => dateLabel(start) + '〜' + dateLabel(end);
 export const weekdayLabel = date => dateLabel(date) + '（' + weekday(date) + '）';
+
+export function isDayShown(data, date, grade = 0) {
+  return !isWeekend(date) || data.events.some(event => event.date === date &&
+    (!grade || grade === event.grade) && (event.weekend || event.kind === 'lesson'));
+}
+
+export function nextShownDay(data, date, direction) {
+  let next = shift(date, direction);
+  while (!isDayShown(data, next)) next = shift(next, direction);
+  return next;
+}
 
 export function eventsOn(data, grade, date) {
   return data.events.filter(event => {
     if (event.grade !== grade) return false;
-    if (event.kind === 'rotation') return event.activeFrom <= date && date <= event.activeTo;
+    if (event.kind === 'rotation') return !isWeekend(date) && event.activeFrom <= date && date <= event.activeTo;
+    if (event.kind === 'period') return !isWeekend(date) && event.start <= date && date <= event.end;
+    if (isWeekend(date) && !event.weekend && event.kind !== 'lesson') return false;
     return event.date === date;
   }).sort((a, b) => (a.periods?.[0] ?? 99) - (b.periods?.[0] ?? 99));
 }
@@ -60,10 +74,13 @@ export function dayPlan(data, grade, date) {
   const day = coverage?.days[date];
   const events = eventsOn(data, grade, date);
   const filled = new Set(events.flatMap(event => event.periods ?? []));
+  const ended = data.lectureEnd?.[grade];
   return {
-    status: day?.kind ?? 'unknown',
+    status: day?.kind === 'slots' || day?.kind === 'rotation' ? day.kind :
+      events.length ? 'partial' : ended && ended < date && date <= `${data.year + 1}-03-31` ? 'lecture-ended' :
+        isWeekend(date) ? 'unknown' : day?.kind ?? 'unknown',
     events,
-    free: (day?.periods ?? []).filter(period => !filled.has(period)),
+    free: (!isWeekend(date) || events.length ? day?.periods ?? [] : []).filter(period => !filled.has(period)),
   };
 }
 
@@ -79,11 +96,20 @@ export function eventPlaces(data, event) {
   };
 }
 
+export const minutes = value => Number(value.slice(0, -3)) * 60 + Number(value.slice(-2));
+
+export function eventSpans(data, event) {
+  if (event.mode === 'ondemand') return [];
+  if (event.startTime) return [[event.startTime, event.endTime ?? event.startTime]];
+  if (/^\d{1,2}:\d\d$/.test(event.timeLabel ?? '')) return [[event.timeLabel, event.timeLabel]];
+  const table = data.periods[event.clock ?? data.gradeClocks?.[event.grade]] ?? [];
+  return (event.periods ?? []).map(period => table[period - 1]).filter(Boolean);
+}
+
 export function eventTime(data, event) {
   if (event.timeLabel) return event.timeLabel;
-  if (event.startTime && event.endTime) return event.startTime + '–' + event.endTime;
-  const table = data.periods[event.clock ?? 'medicine'];
-  return event.periods?.map(period => table[period - 1].join('–')).join(' / ') ?? '時刻未掲載';
+  const spans = eventSpans(data, event);
+  return spans.length ? spans.map(([start, end]) => start === end ? start : `${start}–${end}`).join(' / ') : '時刻未掲載';
 }
 
 const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,
@@ -92,21 +118,12 @@ const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[ァ-�
 const nameKey = value => normalize(value).replace(/[\s・]/g, '');
 export const nameMatches = (name, query) => nameKey(name).includes(nameKey(query));
 
-export function facultyEvents(data, query, date, scope) {
-  const week = weekOf(date);
-  return data.events.filter(event => {
-    if (!event.instructors?.some(name => nameMatches(name, query))) return false;
-    if (scope === 'day') return event.date === date;
-    if (scope === 'week') return week[0] <= event.date && event.date <= week[6];
-    return true;
-  });
-}
-
 export function searchEvents(data, query, grade) {
   const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
   return data.events.filter(event => {
-    if (grade && event.grade !== grade) return false;
+    if ((grade && event.grade !== grade) || (event.date && isWeekend(event.date) && !event.weekend &&
+        event.kind !== 'lesson' && event.kind !== 'period')) return false;
     const { status, places } = eventPlaces(data, event);
     const searchable = normalize([
       event.title, event.group, event.note,

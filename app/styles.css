@@ -62,7 +62,7 @@ main { padding-block: 1rem 1.7rem; min-height: min(55rem, 72vh); }
 .filters { display: flex; margin: .7rem 0 .75rem; justify-content: flex-end; }
 .select-label { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .86rem; font-weight: 650; white-space: nowrap; }
 select { min-height: 2.5rem; padding: .28rem .5rem; border: 1px solid #c8d9d2; border-radius: .53rem; background: var(--white); color: var(--ink); }
-.days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .32rem; margin-bottom: .9rem; }
+.days { display: grid; grid-template-columns: repeat(var(--day-count, 5), minmax(0, 1fr)); gap: .32rem; margin-bottom: .9rem; }
 .days button { display: grid; place-items: center; gap: .1rem; border: 1px solid var(--line); background: var(--white); border-radius: .65rem; min-height: 3rem; padding: .25rem 0; }
 .days button[aria-pressed=true] { color: var(--white); background: var(--green); border-color: var(--green); }
 .days small { font-size: .78rem; }
@@ -180,7 +180,7 @@ dialog::backdrop { background: #122a2b83; }
 .icon-person::before { content: ""; position: absolute; top: 0; left: .32rem; width: .38rem; height: .38rem; border: 1.5px solid; border-radius: 50%; }
 .icon-person::after { content: ""; position: absolute; left: .12rem; bottom: 0; width: .78rem; height: .38rem; border: 1.5px solid; border-radius: .38rem .38rem .12rem .12rem; }
 .event-teacher { color: #445e57; font-size: .83rem; line-height: 1.35; overflow-wrap: anywhere; }
-.month-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .33rem; margin-top: .8rem; }
+.month-calendar { display: grid; grid-template-columns: repeat(var(--calendar-columns, 5), minmax(0, 1fr)); gap: .33rem; margin-top: .8rem; }
 .month-weekday { text-align: center; min-height: 1.7rem; color: var(--muted); font-size: .87rem; font-weight: 660; }
 .month-date { display: grid; min-width: 0; min-height: 3.34rem; gap: .07rem; place-content: center; text-align: center; padding: .2rem .04rem; border: 1px solid var(--line); border-radius: .57rem; background: white; }
 .month-date strong { font-size: 1rem; line-height: 1.12; }
@@ -191,13 +191,7 @@ dialog::backdrop { background: #122a2b83; }
 .month-date[aria-pressed="true"] small { color: white; }
 .month-key, .section-note { font-size: .86rem; color: var(--muted); line-height: 1.6; margin: .45rem 0 .65rem; }
 .selection-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 1.12rem 0 .58rem; }
-.selection-heading h2, .faculty-results h2 { font-size: 1.12rem; }
-.faculty-results { display: grid; gap: 1.1rem; }
-.faculty-results section { min-width: 0; }
-.faculty-results section:last-child .message { margin-top: .45rem; }
-.office-card { display: grid; gap: .26rem; padding: .76rem; margin-bottom: .5rem; border: 1px solid var(--line); border-radius: .7rem; background: white; }
-.office-card h3 { font-size: 1rem; }
-.office-card p, .office-card a { font-size: .86rem; }
+.selection-heading h2 { font-size: 1.12rem; }
 .map-figure { min-width: 0; max-width: 100%; margin: .48rem 0 .25rem; overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: .55rem; }
 .map-viewport { max-width: 100%; overflow: auto; }
 .map-frame { position: relative; width: min(100%, var(--fit-width)); margin-inline: auto; }
@@ -218,15 +212,6 @@ dialog::backdrop { background: #122a2b83; }
 @media (min-width: 960px) {
   main[data-view=month], main[data-view=faculty] { max-width: 47rem; }
 }
-.attendance-list { background: #fff; border: 1px solid var(--line); border-radius: .7rem; padding: .65rem .75rem; }
-.attendance-list summary { color: #155b4e; font-weight: 690; }
-.attendance-card { display: grid; gap: .35rem; border: 1px solid var(--line); border-radius: .65rem; padding: .58rem .7rem; background: #fff; margin-top: .45rem; }
-.attendance-list .attendance-card:first-of-type { margin-top: .65rem; }
-.attendance-card h3 { font-size: 1rem; }
-.attendance-card h3 small { font-weight: 500; font-size: .77rem; color: var(--muted); }
-.attendance-days { display: flex; flex-wrap: wrap; gap: .3rem; list-style: none; margin: 0; padding: 0; }
-.attendance-days li { display: flex; gap: .32rem; align-items: baseline; color: #385e52; background: #edf5f1; padding: .22rem .4rem; border-radius: .4rem; font-size: .82rem; }
-.attendance-days li.active { background: #d7eee4; color: #175647; }
 
 .icon-pin::before { content: ""; position: absolute; left: .16rem; top: 0; width: .68rem; height: .68rem; border: 1.5px solid; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
 .icon-pin::after { content: ""; position: absolute; left: .4rem; top: .26rem; width: .2rem; height: .2rem; border-radius: 50%; background: currentColor; }
@@ -238,10 +223,64 @@ dialog::backdrop { background: #122a2b83; }
 .venue-detail > .pill { margin-top: .7rem; }
 .venue-detail .detail-when { margin: .3rem 0 .55rem; }
 .venue-route { margin: .85rem 0 .35rem; border-top: 1px solid var(--line); padding-top: .65rem; }
-.venue-route h3 { font-size: .95rem; }
 .venue-route ol { margin: .55rem 0; padding-left: 1.35rem; font-size: .88rem; line-height: 1.6; }
 .venue-route li + li { margin-top: .25rem; }
 .venue-route-sources { display: flex; flex-wrap: wrap; align-items: center; gap: .28rem .75rem; font-size: .78rem; }
-.office-card button { margin-left: .6rem; color: var(--green); }
 .search-room { display: flex; gap: .4rem .7rem; flex-wrap: wrap; align-items: center; margin-block: .25rem .65rem; color: var(--green); font-size: .87rem; }
 .dialog-top { position: sticky; top: 0; z-index: 1; }
+
+.archive-links { display: flex; flex-wrap: wrap; gap: .25rem .8rem; }
+.archive-links button { min-height: 1.9rem; }
+.filters { align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .55rem; }
+.segmented { display: inline-flex; padding: .18rem; border: 1px solid var(--line); border-radius: .68rem; background: #e5efe9; }
+.segmented button { padding: .45rem .62rem; border: 0; border-radius: .5rem; font-weight: 680; font-size: .87rem; }
+.segmented button[aria-pressed=true] { background: #fff; color: #085c4d; box-shadow: 0 1px 2px #122d3020; }
+.grade-context { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .28rem .68rem; color: #415641; font-size: .82rem; }
+.grade-context button { color: var(--green); margin-left: auto; min-height: 2rem; }
+.annual-event { background: #fffbef; }
+.annual-event .when strong { color: #744c1a; }
+.annual-list { list-style: none; margin: 0; padding: 0; }
+.annual-row { display: grid; gap: .3rem; width: 100%; padding: .65rem .4rem; min-height: 2.8rem; border: 0; border-bottom: 1px solid var(--line); text-align: left; }
+.annual-row:hover { background: var(--mint); }
+.annual-row span { color: var(--muted); font-size: .8rem; }
+.annual-row strong { font-size: .93rem; }
+.clock-guide { margin-top: .8rem; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .7rem; background: white; font-size: .9rem; }
+.clock-guide summary, .venue-route summary { cursor: pointer; font-weight: 720; color: var(--green); min-height: 1.75rem; }
+.clock-guide h3 { margin-top: .7rem; font-size: .9rem; }
+.clock-guide ul { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; margin: .4rem 0; padding: 0; }
+.clock-guide li { display: grid; gap: .12rem; padding: .35rem .48rem; border-radius: .45rem; background: #f1f6f4; font-size: .82rem; }
+.clock-guide p { margin-top: .4rem; }
+.clock-sources { display: flex; flex-wrap: wrap; gap: .25rem .6rem; font-size: .79rem; }
+.venue-route { margin: .3rem 0; border: 1px solid var(--line); border-radius: .55rem; padding: .5rem .6rem; }
+.venue-route summary { min-height: 1.6rem; }
+.venue-detail > .pill { margin-top: .2rem; }
+.venue-detail { margin-bottom: .45rem; }
+.chart-axis, .chart-row { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr); align-items: center; gap: .4rem; }
+.cinema-chart { padding: .5rem .65rem; background: #102e30; color: #e9f3f0; border-radius: .85rem; }
+.chart-axis { color: #c0dcd6; font-size: .77rem; }
+.chart-axis div { display: flex; justify-content: space-between; align-items: center; min-height: 1.7rem; font-variant-numeric: tabular-nums; }
+.chart-row { border-top: 1px solid #446564; padding-block: .22rem; }
+.chart-track { position: relative; height: calc(var(--lanes) * 1.8rem); width: 100%; overflow: hidden; border-inline: 1px solid #416463; background: repeating-linear-gradient(to right, transparent 0 calc(33.333% - 1px), #416463 calc(33.333% - 1px) 33.333%); }
+.chart-empty { position: relative; display: inline-block; z-index: 0; margin: .25rem .35rem; color: #c0dcd6; font-size: .72rem; }
+.time-block { position: absolute; left: min(var(--left), calc(100% - .8rem)); top: calc(var(--lane) * 1.8rem + .12rem); width: max(.8rem, var(--length)); height: 1.52rem; border-radius: .23rem; padding: .09rem .16rem; border: 1px solid #14353855; text-align: left; }
+.time-block.g1 { background: #d0eee4; color: #145642; }
+.time-block span { display: block; font-size: .71rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.time-block:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+.time-board { display: grid; gap: .65rem; margin-top: .7rem; }
+.time-group h3, .faculty-day h3 { margin: 0; padding: .48rem .7rem; color: #15594c; background: #e6f2eb; font-size: .94rem; }
+.time-other h2 { font-size: 1rem; margin: .85rem 0 .48rem; }
+.time-other .grade-header h3 { font-size: .95rem; }
+.teacher-field { margin-bottom: .55rem; }
+.teacher-picks { display: flex; flex-wrap: wrap; gap: .45rem; }
+.teacher-picks button { min-height: 2.65rem; }
+.faculty-name { margin-top: .8rem; }
+.faculty-name small { font-size: .8em; color: var(--muted); }
+.faculty-week { display: grid; gap: .55rem; }
+.faculty-empty { color: var(--muted); font-size: .83rem; padding: .64rem .7rem; }
+main[data-view=faculty] { max-width: 65rem; }
+@media (min-width: 850px) {
+  .faculty-week { grid-template-columns: repeat(var(--faculty-days, 5), minmax(0,1fr)); align-items: start; }
+  .faculty-day .event { display: block; padding: .6rem .55rem; }
+  .faculty-day .when { margin-bottom: .25rem; }
+  .faculty-day .chevron { display: none; }
+}
