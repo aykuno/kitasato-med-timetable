@@ -1,9 +1,10 @@
 const base = new URL(self.registration.scope);
 const url = file => new URL(file, base).href;
-const cacheName = 'timetable:' + base.href + ':offline-v1';
+const cachePrefix = 'timetable:' + base.href + ':offline-';
+const cacheName = cachePrefix + 'v2';
 const shell = [
   './', 'index.html', 'gate.css', 'unlock.js', 'manifest.webmanifest',
-  'app/app.js', 'app/model.js', 'app/styles.css', 'app/mobile.js', 'app/reminders.js',
+  'app/app.js', 'app/model.js', 'app/styles.css', 'app/mobile.js',
   'icons/calendar-180.png', 'icons/calendar-192.png', 'icons/calendar-512.png',
 ];
 const shellURLs = new Set(shell.map(url));
@@ -56,11 +57,15 @@ async function hasOfflineCopy() {
 }
 
 self.addEventListener('install', event => {
-  event.waitUntil(downloadOffline());
+  event.waitUntil(downloadOffline().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil((async () => {
+    const oldCaches = (await caches.keys()).filter(name => name.startsWith(cachePrefix) && name !== cacheName);
+    await Promise.all(oldCaches.map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
 async function readableResource(address, request, refresh) {

@@ -1,5 +1,4 @@
 import { mobileControls, mobileMarkup } from './mobile.js';
-import { downloadCalendar, reminderCalendar, reminderEvents, reminderTitle } from './reminders.js';
 import {
   grades, tokyoToday, shift, weekOf, shiftMonth, monthDates, dateLabel, weekday, weekdayLabel, rangeLabel,
   dayPlan, eventPlaces, eventTime, eventSpans, minutes, isWeekend, isDayShown, nextShownDay, searchEvents, nameMatches, sourceURL,
@@ -537,68 +536,8 @@ function start(data, mapUrls) {
   }
 
   function showMobileSettings() {
-    const today = tokyoToday();
-    const initialDate = today < data.range.start ? data.range.start : today > data.range.end ? data.range.end : today;
-    showDialog('設定', `<h2 id="detail-title">アプリ・通知</h2>
-      ${mobileMarkup}
-      <section class="detail-section reminder-settings">
-        <h3>授業の20分前通知</h3>
-        <p class="detail-note">学年を選び、ファイルを自分のカレンダーに追加すると、カレンダーアプリが通知します。</p>
-        <div class="reminder-fields">
-          <label>自分の学年 <select id="reminder-grade">${options(state.pin, '学年を選ぶ')}</select></label>
-          <label>取り込む開始日 <input type="date" id="reminder-start" min="${data.range.start}" max="${data.range.end}" value="${initialDate}"></label>
-        </div>
-        <p class="detail-note reminder-preview" role="status"></p>
-        <div class="mobile-actions">
-          <button type="button" class="pill" id="calendar-save">通知用カレンダーを保存</button>
-          <button type="button" class="pill" id="calendar-share" hidden>ファイルを共有</button>
-        </div>
-        <details class="mobile-guide">
-          <summary>カレンダーへの追加方法</summary>
-          <p><strong>iPhone</strong>　.icsファイルをカレンダーに追加します。ファイルから追加できない場合は、Appleの「メール」で添付ファイルを開き「すべてを追加」を選びます。</p>
-          <p><strong>Android・Googleカレンダー</strong>　パソコンのGoogleカレンダーで、通知を20分前に設定した自分用カレンダーへ .ics をインポートします。スマホで同じカレンダーを同期してください。</p>
-          <p>端末でカレンダーの通知を許可してください。内容は取り込んだ時点の時間割です。</p>
-          <a href="https://support.google.com/calendar/answer/37118?hl=ja" target="_blank" rel="noopener noreferrer">Googleカレンダーの取り込み手順</a>
-        </details>
-      </section>`);
+    showDialog('設定', `<h2 id="detail-title">インストール・オフライン</h2>${mobileMarkup}`);
     mobileControls(dialog);
-    const grade = dialog.querySelector('#reminder-grade');
-    const from = dialog.querySelector('#reminder-start');
-    const summary = dialog.querySelector('.reminder-preview');
-    const save = dialog.querySelector('#calendar-save');
-    const share = dialog.querySelector('#calendar-share');
-    const fileFor = (items) => new File([reminderCalendar(items, Number(grade.value))],
-      `timetable-${data.year}-${grade.value}m.ics`, { type: 'text/calendar;charset=utf-8' });
-    const compute = () => dateValid(from.value) && from.validity.valid
-      ? reminderEvents(data, Number(grade.value), from.value) : [];
-    function refresh() {
-      const items = compute();
-      const first = items[0];
-      save.disabled = !first;
-      share.hidden = !first || !navigator.canShare?.({ files: [fileFor([])] });
-      summary.textContent = Number(grade.value) ? (first
-        ? `${items.length}件。最初は ${weekdayLabel(first.date)} ${first.time} ${reminderTitle(first)}`
-        : 'この期間に通知用の開始時刻が載っている授業はありません。') :
-        '学年を選ぶと、開始時刻が載っている授業の件数を表示します。';
-    }
-    grade.addEventListener('change', () => {
-      setPinnedGrade(Number(grade.value));
-      render();
-      refresh();
-    });
-    from.addEventListener('change', refresh);
-    save.addEventListener('click', () => downloadCalendar(fileFor(compute())));
-    share.addEventListener('click', async () => {
-      const file = fileFor(compute());
-      try {
-        await navigator.share({ files: [file] });
-      } catch (error) {
-        if (error.name !== 'AbortError') {
-          downloadCalendar(file);
-        }
-      }
-    });
-    refresh();
   }
 
   function renderControls() {
@@ -662,7 +601,7 @@ function start(data, mapUrls) {
     });
     archive.innerHTML = `<aside class="archive"><span><strong>${data.year}年度資料</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
       <span class="archive-links"><button type="button" class="text-button" data-year-months>月を選ぶ</button>
-      <button type="button" class="text-button" data-mobile-settings>アプリ・通知</button>
+      <button type="button" class="text-button" data-mobile-settings>インストール・オフライン</button>
       <button type="button" class="text-button" data-annual="5">5年の年度予定</button>
       <button type="button" class="text-button" data-annual="6">6年の年度予定・模試</button></span></aside>`;
     renderControls();
