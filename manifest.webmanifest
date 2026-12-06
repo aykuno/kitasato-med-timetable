@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "時間割ビューア",
+  "short_name": "時間割",
+  "lang": "ja",
+  "scope": "./",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#edf5f0",
+  "theme_color": "#102e30",
+  "icons": [
+    { "src": "icons/calendar-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/calendar-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

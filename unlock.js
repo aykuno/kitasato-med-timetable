@@ -1,9 +1,18 @@
+import { startOfflineSupport, mobileMarkup, mobileControls } from './app/mobile.js';
+
 const form = document.querySelector('#unlock-form');
 const passwordInput = document.querySelector('#password');
 const status = document.querySelector('#unlock-status');
 const submitButton = form.querySelector('button');
 const text = new TextEncoder();
 const decode = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+
+startOfflineSupport();
+const installGuide = document.querySelector('#gate-install');
+if (installGuide) {
+  installGuide.insertAdjacentHTML('beforeend', mobileMarkup);
+  mobileControls(installGuide);
+}
 
 async function get(url, type) {
   const response = await fetch(url, { cache: 'no-store' });

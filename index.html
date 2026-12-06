@@ -6,6 +6,10 @@
   <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noai, noimageai">
   <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#102e30">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/calendar-180.png">
+  <link rel="icon" href="./icons/calendar-192.png" type="image/png">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' blob:; form-action 'none'; base-uri 'none'">
   <title>保護されたページ</title>
   <link rel="stylesheet" href="./app/styles.css">
@@ -22,6 +26,7 @@
       <button type="submit">開く</button>
       <p role="status" id="unlock-status"></p>
     </form>
+    <details id="gate-install" class="mobile-guide"><summary>アプリを入れる・オフラインで見る</summary></details>
     <noscript>閲覧にはJavaScriptが必要です。</noscript>
   </main>
 </body>

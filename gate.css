@@ -11,3 +11,5 @@ body.locked { display: grid; place-items: center; min-height: 100dvh; padding: 1
 .gate button { color: #fff; background: #126c5e; border: 0; font-weight: 740; margin-top: .7rem; }
 .gate button:disabled { opacity: .65; cursor: wait; }
 #unlock-status { min-height: 1.2rem; margin-top: .55rem; color: #713143; font-size: .84rem; }
+
+.gate .mobile-actions button { margin-top: 0; background: #e3f4ed; color: #146651; }
