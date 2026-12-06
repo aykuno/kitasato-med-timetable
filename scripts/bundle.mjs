@@ -15,6 +15,10 @@ const keyFor = salt => pbkdf2Sync(password, salt, 600_000, 32, 'sha256');
 async function pack() {
   const html = await readFile(join(local, 'index.html'), 'utf8');
   const data = JSON.parse(await readFile(join(local, 'data/timetable.json'), 'utf8'));
+  const cafeteria = await readFile(join(local, 'data/cafeteria.json'), 'utf8').then(JSON.parse).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (cafeteria) data.cafeteria = cafeteria;
   const maps = Object.fromEntries(await Promise.all(Object.keys(data.maps).map(async id =>
     [id, (await readFile(join(local, 'maps', id + '.webp'))).toString('base64')])));
   const salt = randomBytes(16);
@@ -45,7 +49,7 @@ async function unpack() {
   const cipher = createDecipheriv('aes-256-gcm', keyFor(Buffer.from(manifest.salt, 'base64')), Buffer.from(manifest.iv, 'base64'));
   cipher.setAuthTag(ciphertext.subarray(-16));
   const buffer = Buffer.concat([cipher.update(ciphertext.subarray(0, -16)), cipher.final()]);
-  const { html, data, maps } = JSON.parse(gunzipSync(buffer));
+  const { html, data: { cafeteria, ...data }, maps } = JSON.parse(gunzipSync(buffer));
   if ((await readdir(local).catch(error => {
     if (error.code === 'ENOENT') return [];
     throw error;
@@ -54,6 +58,7 @@ async function unpack() {
   await mkdir(join(local, 'data'), { recursive: true });
   await writeFile(join(local, 'index.html'), html);
   await writeFile(join(local, 'data/timetable.json'), JSON.stringify(data, null, 2) + '\n');
+  if (cafeteria) await writeFile(join(local, 'data/cafeteria.json'), JSON.stringify(cafeteria, null, 2) + '\n');
   for (const [id, body] of Object.entries(maps)) {
     if (!/^[a-z0-9-]+$/.test(id)) throw new Error('地図IDの形式が不正です');
     await writeFile(join(local, 'maps', id + '.webp'), Buffer.from(body, 'base64'));

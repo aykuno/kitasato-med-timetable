@@ -176,6 +176,7 @@ dialog::backdrop { background: #122a2b83; }
 }
 
 .tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 48rem; }
+.tabs:has([data-view=cafeteria]) { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 53rem; }
 .tabs button { gap: .3rem; white-space: nowrap; }
 .icon-person::before { content: ""; position: absolute; top: 0; left: .32rem; width: .38rem; height: .38rem; border: 1.5px solid; border-radius: 50%; }
 .icon-person::after { content: ""; position: absolute; left: .12rem; bottom: 0; width: .78rem; height: .38rem; border: 1.5px solid; border-radius: .38rem .38rem .12rem .12rem; }
@@ -305,3 +306,23 @@ main[data-view=faculty] { max-width: 65rem; }
 .mobile-guide { margin-top: .65rem; font-size: .83rem; line-height: 1.5; }
 .mobile-guide summary { cursor: pointer; color: var(--green); font-weight: 670; }
 .mobile-guide p { margin: .5rem 0; }
+
+main[data-view=cafeteria] { max-width: 51rem; }
+main[data-view=cafeteria] .view-title { margin-top: .35rem; }
+.food-days { margin-block: .55rem; }
+.food-archive { justify-content: flex-end; flex-wrap: wrap; margin-block: .75rem; }
+.food-archive select { max-width: 100%; }
+.food-card { margin-block: .65rem; }
+.food-card .grade-header { justify-content: space-between; padding: .7rem .8rem; }
+.food-card .grade-header p { color: var(--muted); font-size: .82rem; margin-top: .18rem; }
+.food-menu { margin: 0; padding: 0; list-style: none; }
+.food-menu li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .55rem; padding: .55rem .8rem; border-bottom: 1px solid var(--line); }
+.food-menu li div { display: grid; gap: .1rem; overflow-wrap: anywhere; }
+.food-menu li span { font-weight: 680; }
+.food-menu small { font-size: .76rem; color: var(--muted); }
+.food-price { text-align: right; white-space: nowrap; }
+.food-open { padding: .5rem .8rem; color: var(--green); background: var(--mint); font-size: .83rem; font-weight: 700; }
+.food-closed { color: var(--amber); background: #fff1cc; }
+.food-note { padding: .65rem .8rem; font-size: .89rem; }
+.food-examples { color: var(--muted); margin-top: .35rem; }
+.food-sources { display: flex; flex-wrap: wrap; gap: .35rem .8rem; padding: .55rem .8rem; font-size: .81rem; }

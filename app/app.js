@@ -173,7 +173,7 @@ function start(data, mapUrls) {
     return [...maps].map(([image, { label, page, source, pins }]) => mapFigure(image, label, source, page, pins)).join('');
   }
 
-  function placeRoutes(places) {
+  function placeRoutes(places, arrival) {
     const routes = [...new Set(places.map(place => place.building))]
       .map(building => data.routes[building]).filter(Boolean);
     if (!routes.length) return '';
@@ -181,10 +181,11 @@ function start(data, mapUrls) {
       const campus = route.point ? mapFigure('campus-route', '新M号館と目的地の位置を示した構内図', 'campus', 1, [
         { point: route.point, label: route.label }, { point: [32, 46.5], label: '新M号館', origin: true },
       ]) : '';
-      return `<details class="venue-route">
+      const steps = arrival ? [...route.steps.slice(0, -1), arrival] : route.steps;
+      return `<details class="venue-route" ${arrival ? 'open' : ''}>
         <summary>${safe(route.label)}</summary>
         ${campus}
-        <ol>${route.steps.map(step => `<li>${safe(step)}</li>`).join('')}</ol>
+        <ol>${steps.map(step => `<li>${safe(step)}</li>`).join('')}</ol>
         <div class="venue-route-sources">
           ${route.directions ? `<a href="${safe(route.directions)}" target="_blank" rel="noopener noreferrer">徒歩ルートを地図アプリで開く</a>` : ''}
           ${(route.sources ?? ['medEntrances']).map(key => sourceLink(key)).join('')}
@@ -540,7 +541,71 @@ function start(data, mapUrls) {
     mobileControls(dialog);
   }
 
+  function cafeteriaLink({ url, label }) {
+    return `<a href="${safe(url)}" rel="noopener noreferrer" target="_blank">${safe(label)}</a>`;
+  }
+
+  function cafeteriaHours(date, day, hours) {
+    if (!hours || date < hours.from || date > hours.through) return '';
+    if (day?.closed || hours.closed.includes(date) || weekday(date) === '日') return '休業';
+    if (day?.hours) return day.hours;
+    if (hours.short.includes(date)) return hours.shortHours;
+    if (!isWeekend(date)) return hours.weekday;
+    return '';
+  }
+
+  function renderCafeteria() {
+    const { places, weeks, l1Hours } = data.cafeteria ?? {};
+    const date = state.date;
+    const edition = weeks?.find(week => week.days[date]);
+    const day = edition?.days[date];
+    const hours = cafeteriaHours(date, day, l1Hours);
+    const canShowMenu = day?.items?.length > 0;
+    const source = edition && cafeteriaLink({ url: edition.image, label: '食堂が公開した週間献立表' });
+    const hoursSource = hours && cafeteriaLink({ url: l1Hours.source, label: '11月の営業案内' });
+    schedule.innerHTML = Object.entries(places ?? {}).map(([id, place]) => {
+      const isL1 = id === 'l1';
+      return `<section class="grade-card food-card">
+        <header class="grade-header"><div><h2>${safe(place.name)}</h2><p>${safe(place.floor)}</p></div>
+          <button type="button" class="pill" data-cafe-place="${safe(id)}">地図・行き方</button></header>
+        ${isL1 && hours ? `<p class="food-open ${hours === '休業' ? 'food-closed' : ''}">${safe(hours)}</p>` : ''}
+        ${isL1 && canShowMenu ? `<ul class="food-menu">${day.items.map(item => `<li>
+          <div><small>${safe(item.category)}${item.note ? ' · ' + safe(item.note) : ''}</small>
+            <span>${safe(item.name)}</span></div>
+          <div class="food-price"><b>${safe(item.price)}円</b><small>券売機 ${safe(item.ticket)}</small></div>
+        </li>`).join('')}</ul>` : `<div class="food-note">
+          <p>${isL1 ? (hours === '休業' ? '食堂の営業案内に休業と記載されています。' : 'この日の献立は未確認です。') : '日別の献立は未確認です。'}</p>
+          <p class="food-examples">${safe(place.examples.join('・'))}など</p></div>`}
+        <footer class="food-sources">${isL1 ? [source, hoursSource, cafeteriaLink(place.link)].filter(Boolean).join('') : ''}
+          ${cafeteriaLink(place.reference)}</footer>
+      </section>`;
+    }).join('');
+  }
+
+  function dateNavigation(target, label) {
+    return `<div class="date-nav">
+      <button type="button" data-action="prev" aria-label="前の${target}">‹</button>
+      <div class="date-title">${label}</div>
+      <button type="button" data-action="next" aria-label="次の${target}">›</button>
+      <label class="date-input"><i class="icon icon-day" aria-hidden="true"></i><input type="date" aria-label="日付を選択" value="${state.date}"></label>
+    </div>`;
+  }
+
   function renderControls() {
+    if (state.view === 'cafeteria') {
+      const currentWeek = weekOf(state.date);
+      const weeks = data.cafeteria?.weeks ?? [];
+      controls.innerHTML = `<header class="view-title"><div><h1>学食メニュー</h1><p>相模原キャンパス · ${state.date.slice(0, 4)}年</p></div>
+        <button type="button" class="pill" data-action="current">本日</button></header>
+        ${dateNavigation('日', weekdayLabel(state.date))}
+        <div class="days food-days" style="--day-count:7" aria-label="同じ週の日を選ぶ">${currentWeek.map(date =>
+          `<button type="button" data-cafe-day="${date}" aria-label="${weekdayLabel(date)}" aria-pressed="${date === state.date}"><small>${weekday(date)}</small><strong>${Number(date.slice(-2))}</strong></button>`).join('')}</div>
+        ${weeks.length ? `<label class="select-label food-archive">収録メニュー <select id="food-week">
+          <option value="">週を選ぶ</option>
+          ${weeks.slice().reverse().map(week => `<option value="${safe(week.start)}" ${week.start === currentWeek[0] ? 'selected' : ''}>${safe(yearLabel(week.start))}〜${safe(dateLabel(week.end))}</option>`).join('')}
+        </select></label>` : ''}`;
+      return;
+    }
     if (state.view === 'places') {
       controls.innerHTML = `<header class="view-title"><h1>場所を探す</h1></header>
         <div class="search-controls"><label class="search-field"><i class="icon icon-search" aria-hidden="true"></i>
@@ -574,12 +639,7 @@ function start(data, mapUrls) {
       <h1>${title}</h1><p>${Number((weekMode ? week[0] : state.date).slice(0, 4))}年</p>
     </div><button type="button" class="pill" data-action="current">${isMonth ? '今月' : weekMode ? '今週' : '本日'}</button></div>
     ${personField}
-    <div class="date-nav">
-      <button type="button" data-action="prev" aria-label="前の${target}">‹</button>
-      <div class="date-title">${label}</div>
-      <button type="button" data-action="next" aria-label="次の${target}">›</button>
-      <label class="date-input"><i class="icon icon-day" aria-hidden="true"></i><input type="date" aria-label="日付を選択" value="${state.date}"></label>
-    </div>
+    ${dateNavigation(target, label)}
     ${isMonth || isFaculty ? '' : `<div class="filters">
       ${isWeek ? `<label class="select-label">表示学年 <select id="week-grade">${options(state.weekGrade, '全学年')}</select></label>` :
         `<div class="segmented" role="group" aria-label="表示形式">
@@ -599,7 +659,7 @@ function start(data, mapUrls) {
       if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    archive.innerHTML = `<aside class="archive"><span><strong>${data.year}年度資料</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
+    archive.innerHTML = state.view === 'cafeteria' ? '' : `<aside class="archive"><span><strong>${data.year}年度資料</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
       <span class="archive-links"><button type="button" class="text-button" data-year-months>月を選ぶ</button>
       <button type="button" class="text-button" data-mobile-settings>インストール・オフライン</button>
       <button type="button" class="text-button" data-annual="5">5年の年度予定</button>
@@ -611,6 +671,7 @@ function start(data, mapUrls) {
     if (state.view === 'month') renderMonth();
     if (state.view === 'faculty') renderFaculty();
     if (state.view === 'places') renderPlaces();
+    if (state.view === 'cafeteria') renderCafeteria();
   }
 
   document.addEventListener('click', click => {
@@ -619,6 +680,11 @@ function start(data, mapUrls) {
     if (button.id === 'about') return showAbout();
     if (button.dataset.event) return showEvent(eventIndex.get(button.dataset.event));
     if (button.dataset.place) return showPlace(button.dataset.place);
+    if (button.dataset.cafePlace) {
+      const place = data.cafeteria.places[button.dataset.cafePlace];
+      return showDialog('学食', `<h2 id="detail-title">${safe(place.name)}</h2>
+        <p class="detail-when">${safe(place.floor)}</p>${placeRoutes([place], place.arrival)}`);
+    }
     if (button.hasAttribute('data-year-months')) return showYearMonths();
     if (button.hasAttribute('data-mobile-settings')) return showMobileSettings();
     if (button.dataset.yearMonth) {
@@ -682,6 +748,7 @@ function start(data, mapUrls) {
       state.view = button.dataset.view;
       if (state.view === 'today') state.date = tokyoToday();
     }
+    else if (button.dataset.cafeDay) state.date = button.dataset.cafeDay;
     else if (button.dataset.monthDay) state.date = button.dataset.monthDay;
     else if (button.dataset.day) {
       state.date = button.dataset.day;
@@ -695,7 +762,7 @@ function start(data, mapUrls) {
       if (action === 'prev' || action === 'next') {
         const direction = action === 'prev' ? -1 : 1;
         state.date = state.view === 'month' ? shiftMonth(state.date, direction) :
-          isWeek ? shift(state.date, direction * 7) : nextShownDay(data, state.date, direction);
+          isWeek ? shift(state.date, direction * 7) : state.view === 'cafeteria' ? shift(state.date, direction) : nextShownDay(data, state.date, direction);
       }
       if (action === 'day-view') state.view = 'today';
       if (action === 'demo') state.date = data.demo;
@@ -710,6 +777,8 @@ function start(data, mapUrls) {
       controls.querySelector('#query').focus();
     } else if (button.dataset.day) {
       controls.querySelector(`[data-day="${state.date}"]`)?.focus();
+    } else if (button.dataset.cafeDay) {
+      controls.querySelector(`[data-cafe-day="${state.date}"]`)?.focus();
     }
   });
 
@@ -719,6 +788,7 @@ function start(data, mapUrls) {
       setPinnedGrade(Number(target.value));
     } else if (target.id === 'week-grade') state.weekGrade = Number(target.value);
     else if (target.id === 'search-grade') state.searchGrade = Number(target.value);
+    else if (target.id === 'food-week' && dateValid(target.value)) state.date = target.value;
     else return;
     render();
     if (target.id) controls.querySelector('#' + target.id)?.focus();
