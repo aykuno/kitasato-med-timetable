@@ -62,9 +62,9 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
+    await self.clients.claim();
     const oldCaches = (await caches.keys()).filter(name => name.startsWith(cachePrefix) && name !== cacheName);
     await Promise.all(oldCaches.map(name => caches.delete(name)));
-    await self.clients.claim();
   })());
 });
 
@@ -75,7 +75,7 @@ async function readableResource(address, request, refresh) {
   const timer = fallback ? setTimeout(() => timeout.abort(), 3000) : undefined;
   try {
     if (refresh) return await updateTimetable(cache, timeout.signal);
-    const response = await fetch(request, { signal: timeout.signal });
+    const response = await fetch(request, { cache: 'no-store', signal: timeout.signal });
     if (response.ok && !response.redirected) {
       await cache.put(address, response.clone());
       return response;
