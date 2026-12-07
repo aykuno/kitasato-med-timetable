@@ -1,6 +1,6 @@
 import { mobileControls, mobileMarkup } from './mobile.js';
 import {
-  grades, tokyoToday, shift, weekOf, shiftMonth, monthDates, dateLabel, weekday, weekdayLabel, rangeLabel,
+  grades, tokyoClock, tokyoToday, shift, weekOf, shiftMonth, monthDates, dateLabel, weekday, weekdayLabel, rangeLabel,
   dayPlan, eventPlaces, eventTime, eventSpans, minutes, isWeekend, isDayShown, nextShownDay, searchEvents, nameMatches, sourceURL,
 } from './model.js';
 
@@ -25,7 +25,8 @@ function start(data, mapUrls) {
   const inRange = date => data.range.start <= date && date <= data.range.end;
   let pinned = 0;
   try { pinned = Number(localStorage.getItem('kitasato-grade')); } catch { /* Browser storage is optional. */ }
-  const state = { view: 'today', date: tokyoToday(), pin: grades.includes(pinned) ? pinned : 0, weekGrade: 0, searchGrade: 0, query: '', roomFilter: '', placeQuery: '', facultyQuery: '', facultyTeacher: '', dayMode: 'list' };
+  let clockDate = tokyoToday();
+  const state = { view: 'today', date: clockDate, pin: grades.includes(pinned) ? pinned : 0, weekGrade: 0, searchGrade: 0, query: '', roomFilter: '', placeQuery: '', facultyQuery: '', facultyTeacher: '', dayMode: 'list' };
   const eventIndex = new Map(data.events.map(event => [event.id, event]));
   const kanaKey = value => value.normalize('NFKC').replace(/[ァ-ヶ]/g, char => String.fromCharCode(char.charCodeAt(0) - 96));
   const teacherReading = name => data.teacherReadings?.[name] ?? (/^[ぁ-ゖァ-ヶー・\s]+$/.test(name) ? name : '');
@@ -376,6 +377,7 @@ function start(data, mapUrls) {
         const label = `${grade}年 ${event.title} ${eventTime(data, event)}`;
         const laneWidth = 100 / group.lanes.length;
         return `<button class="time-block g${grade}" type="button" data-event="${safe(event.id)}" title="${safe(label)}" aria-label="${safe(label)}"
+          data-start="${start}" data-end="${end}"
           style="--top:${pct(start)}%;--length:${pct(end) - pct(start)}%;--left:${lane * laneWidth}%;--width:${laneWidth}%">
           <span>${safe(event.title)}</span></button>`;
       }).join('')).join('');
@@ -388,6 +390,7 @@ function start(data, mapUrls) {
       <div class="chart-body">
         <div class="chart-times">${ticks.map(tick => `<time style="--top:${pct(tick)}%">${tick / 60}:00</time>`).join('')}</div>
         ${ticks.map(tick => `<span class="chart-guide" aria-hidden="true" style="--top:${pct(tick)}%"></span>`).join('')}
+        <div class="chart-now" data-from="${early}" data-to="${late}" aria-hidden="true" hidden><span></span></div>
         ${columns.map(({ grade, blocks, undated }) => `<div class="chart-track" aria-label="${grade}年">${blocks}${undated}</div>`).join('')}
       </div>
     </section>`;
@@ -396,6 +399,60 @@ function start(data, mapUrls) {
   function renderToday() {
     schedule.innerHTML = (state.dayMode === 'timeline' ? cinemaTimeline(state.date) : dayCards(state.date)) +
       (isDayShown(data, state.date) ? clockGuide() : '');
+    updateClock(tokyoClock());
+  }
+
+  function updatePinnedPlan(plan, minute) {
+    if (plan.dataset.minute === String(minute)) return;
+    plan.dataset.minute = String(minute);
+    const entries = dayPlan(data, state.pin, state.date).events.flatMap(event =>
+      eventSpans(data, event).map(([start, end]) => ({ start, from: minutes(start), to: minutes(end), title: event.title })),
+    );
+    const active = entries.filter(({ from, to }) => from <= minute && minute < to);
+    const next = entries.filter(({ from }) => from > minute).sort((a, b) => a.from - b.from);
+    const titles = list => [...new Set(list.map(item => item.title))].join(' ／ ');
+    plan.querySelector('[data-plan-current]').textContent = titles(active) || '該当する掲載予定なし';
+    plan.querySelector('[data-plan-next]').textContent = next.length
+      ? `${next[0].start} ${titles(next.filter(({ from }) => from === next[0].from))}` : '本日の掲載予定なし';
+  }
+
+  function updateClock(now) {
+    const readout = controls.querySelector('[data-clock]');
+    if (!readout) return;
+    readout.textContent = now.time;
+    readout.dateTime = `${now.date}T${now.time}+09:00`;
+
+    const isToday = state.date === now.date;
+    const plan = controls.querySelector('[data-plan]');
+    if (plan) {
+      plan.hidden = !isToday;
+      if (isToday) updatePinnedPlan(plan, now.minute);
+    }
+    const marker = schedule.querySelector('.chart-now');
+    if (!marker) return;
+    const from = Number(marker.dataset.from);
+    const to = Number(marker.dataset.to);
+    const position = now.minute + now.second / 60;
+    marker.hidden = !isToday || position < from || position > to;
+    if (!marker.hidden) {
+      marker.style.setProperty('--top', `${100 * (position - from) / (to - from)}%`);
+      marker.firstElementChild.textContent = now.time.slice(0, 5);
+    }
+    for (const block of schedule.querySelectorAll('.time-block')) {
+      if (isToday && Number(block.dataset.start) <= now.minute && now.minute < Number(block.dataset.end)) {
+        block.setAttribute('aria-current', 'time');
+      } else block.removeAttribute('aria-current');
+    }
+  }
+
+  function tickClock() {
+    const now = tokyoClock();
+    const arrivedAtNewDay = state.view === 'today' && state.date === clockDate && now.date !== clockDate;
+    clockDate = now.date;
+    if (arrivedAtNewDay) {
+      state.date = now.date;
+      render();
+    } else updateClock(now);
   }
 
   function daySummary(plan) {
@@ -637,7 +694,10 @@ function start(data, mapUrls) {
       <input id="faculty-query" type="search" autocomplete="off" aria-label="教員名" placeholder="教員名・読みで検索" value="${safe(state.facultyQuery)}"></label>` : '';
     controls.innerHTML = `<div class="view-title"><div>
       <h1>${title}</h1><p>${Number((weekMode ? week[0] : state.date).slice(0, 4))}年</p>
-    </div><button type="button" class="pill" data-action="current">${isMonth ? '今月' : weekMode ? '今週' : '本日'}</button></div>
+    </div><div class="view-title-actions">
+      ${state.view === 'today' ? '<p class="current-clock"><span>現在時刻（日本時間）</span><time data-clock></time></p>' : ''}
+      <button type="button" class="pill" data-action="current">${isMonth ? '今月' : weekMode ? '今週' : '本日'}</button>
+    </div></div>
     ${personField}
     ${dateNavigation(target, label)}
     ${isMonth || isFaculty ? '' : `<div class="filters">
@@ -649,7 +709,11 @@ function start(data, mapUrls) {
     </div>`}
     ${!weekMode && !isMonth ? `<div class="days" style="--day-count:${week.filter(date => isDayShown(data, date)).length}" aria-label="同じ週の日を選ぶ">${week.filter(date => isDayShown(data, date)).map(date =>
       `<button type="button" data-day="${date}" aria-label="${weekdayLabel(date)}" aria-pressed="${date === state.date}"><small>${weekday(date)}</small><strong>${Number(date.slice(-2))}</strong></button>`,
-    ).join('')}</div>` : ''}`;
+    ).join('')}</div>` : ''}
+    ${state.view === 'today' && state.pin ? `<div class="current-plan" data-plan hidden>
+      <p><strong>${state.pin}年 · 現在</strong><span data-plan-current></span></p>
+      <p><strong>次の予定</strong><span data-plan-next></span></p>
+    </div>` : ''}`;
 
   }
 
@@ -809,4 +873,13 @@ function start(data, mapUrls) {
   });
 
   render();
+  let clockTimer;
+  function syncClockTimer() {
+    clearInterval(clockTimer);
+    if (document.hidden) return;
+    tickClock();
+    clockTimer = setInterval(tickClock, 1000);
+  }
+  document.addEventListener('visibilitychange', syncClockTimer);
+  syncClockTimer();
 }

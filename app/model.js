@@ -2,13 +2,21 @@ export const grades = [1, 2, 3, 4, 5, 6];
 const dayFormatter = new Intl.DateTimeFormat('ja-JP', { timeZone: 'UTC', weekday: 'short' });
 const tokyoFormatter = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
 const utcDate = date => new Date(date + 'T00:00:00Z');
 
-export function tokyoToday(now = new Date()) {
+export function tokyoClock(now = new Date()) {
   const parts = Object.fromEntries(tokyoFormatter.formatToParts(now).map(({ type, value }) => [type, value]));
-  return [parts.year, parts.month, parts.day].join('-');
+  return {
+    date: [parts.year, parts.month, parts.day].join('-'),
+    time: [parts.hour, parts.minute, parts.second].join(':'),
+    minute: Number(parts.hour) * 60 + Number(parts.minute),
+    second: Number(parts.second),
+  };
 }
+
+export const tokyoToday = now => tokyoClock(now).date;
 
 export function shift(date, days) {
   const result = utcDate(date);
