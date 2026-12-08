@@ -53,11 +53,13 @@ function start(data, mapUrls) {
   const dateValid = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
   const badge = (label, type = '') => `<span class="badge ${type}">${safe(label)}</span>`;
   const gradeBadge = grade => `<span class="grade-badge g${grade}">${grade}<small>年</small></span>`;
+  const isElectiveSlot = event => event.grade === 1 && event.title === '人間形成の基礎科目' && data.electives;
 
   function placeLine(event) {
     const { status, places } = eventPlaces(data, event);
     if (status === 'online') return '<span class="online-text">オンライン</span>';
-    if (status === 'ondemand') return '<span class="online-text">オンデマンド</span>';
+    if (status === 'ondemand') return '<span class="online-text">動画視聴（オンデマンド）</span>';
+    if (isElectiveSlot(event)) return '<span>科目別の教室・選択肢</span>';
     if (status === 'missing') return '<span class="missing-text">場所未掲載</span>';
     const list = places.map(place => safe(place.room)).join(' ／ ');
     return list + (status === 'partial' ? ' <span class="missing-text">ほか未掲載</span>' : '');
@@ -66,11 +68,12 @@ function start(data, mapUrls) {
   function eventRow(event, { showGrade = false, showDate = false } = {}) {
     const periods = event.periods?.join('・');
     const displayDate = showDate && !['rotation', 'period'].includes(event.kind) ? weekdayLabel(event.date) : '';
-    const time = ['rotation', 'period'].includes(event.kind) ? rangeLabel(event.start, event.end) : event.mode === 'ondemand' ? '時限指定なし' : eventTime(data, event);
+    const time = ['rotation', 'period'].includes(event.kind) ? rangeLabel(event.start, event.end) : event.mode === 'ondemand' ? '視聴時刻の指定なし' : eventTime(data, event);
     let kind = periods ? periods + '限' : '時刻未掲載';
     if (event.kind === 'rotation') kind = '臨床実習';
     if (event.kind === 'annual') kind = event.source === 'mock' || /試験|模試/.test(event.title) ? '試験・模試' : '年間予定';
     if (event.kind === 'period') kind = event.conflict ? '資料間で相違' : '期間';
+    if (event.allDay) kind = '終日';
     if (event.mode === 'ondemand') kind = '配信';
     const slotClass = event.annual ? ' annual-event' : '';
     return `<button class="event${slotClass}" type="button" data-event="${safe(event.id)}">
@@ -208,19 +211,39 @@ function start(data, mapUrls) {
     showDialog('場所', `<h2 id="detail-title">${safe(place.room)}</h2>${roomDetails(place)}${placeMaps([place])}${placeRoutes([place])}`);
   }
 
+  function electiveChoices(event) {
+    const slot = data.electives.slots[event.electiveSlot];
+    const choices = slot ? `<ul class="elective-choices">${slot.choices.map(choice => `<li>
+      <div><strong>${safe(choice.title)}</strong><small>${safe(choice.teacher)}</small></div>
+      ${choice.location ? `<button type="button" class="pill" data-place="${safe(choice.location)}">${safe(choice.location)}</button>` : `<span>${safe(choice.mode)}</span>`}
+    </li>`).join('')}</ul><p class="clock-sources">${sourceLink(slot.source)} ${sourceLink('generalChanges')}</p>` :
+      `<p class="detail-note">この枠の科目別教室は未確認です。</p><p>${sourceLink('generalOptions')}</p>`;
+    return `<section class="detail-section"><h3>この枠の選択科目</h3>${choices}
+      <button type="button" class="pill" data-elective-catalog>前期・後期の選択科目一覧</button></section>`;
+  }
+
+  function showElectiveCatalog() {
+    const groups = data.electives.catalog.map(({ label, courses }) => `<section class="detail-section">
+      <h3>${safe(label)}</h3><ul class="elective-catalog">${courses.map(course => `<li>${safe(course.title)} <small>${safe(course.units)}単位</small></li>`).join('')}</ul>
+    </section>`).join('');
+    showDialog('医学部1年', `<h2 id="detail-title">1群の選択科目</h2>
+      <p class="detail-when">2026年度。開講枠や履修条件は一般教育部の案内で確認できます。</p>
+      <p class="clock-sources">${sourceLink('medicineElectiveRules')} ${sourceLink('generalOptions')}</p>${groups}`);
+  }
+
   function showEvent(event) {
     const { status, places } = eventPlaces(data, event);
     const source = data.sources[event.source];
     const when = event.kind === 'rotation'
       ? rangeLabel(event.start, event.end) + ' · ' + event.group
-      : event.kind === 'period' ? `${rangeLabel(event.start, event.end)}の期間` : weekdayLabel(event.date) + ' · ' + (event.periods ? event.periods.join('・') + '限 · ' + eventTime(data, event) :
-        event.mode === 'ondemand' ? '時限指定なし' : eventTime(data, event));
+      : event.kind === 'period' ? `${rangeLabel(event.start, event.end)}${event.allDay ? ' · 終日表示' : 'の期間'}` : weekdayLabel(event.date) + ' · ' +
+        (event.mode === 'ondemand' ? '視聴時刻の指定なし' : event.periods ? event.periods.join('・') + '限 · ' + eventTime(data, event) : eventTime(data, event));
     const rows = places.map(place => `<li>
       <strong>${safe(place.room)}</strong>
       ${roomDetails(place)}
     </li>`).join('');
     const location = rows ? `<ul class="locations">${rows}</ul>${placeMaps(places)}` :
-      event.kind === 'period' || /休業/.test(event.title) ? '' : `<p>${placeLine(event)}</p>`;
+      isElectiveSlot(event) || event.kind === 'period' || /休業/.test(event.title) ? '' : `<p>${placeLine(event)}</p>`;
     showDialog(event.grade + '年' + (event.kind === 'rotation' ? ' / 臨床実習' : ''), `
       <h2 id="detail-title">${safe(event.title)}</h2>
       <p class="detail-when">${safe(when)}${event.group && event.kind !== 'rotation' ? ' · ' + safe(event.group) : ''}</p>
@@ -230,6 +253,7 @@ function start(data, mapUrls) {
         ${status === 'partial' ? '<p class="missing-text">その他の教室は場所未掲載</p>' : ''}
         ${event.kind === 'rotation' ? `<p class="detail-note">参考図・北里大学病院とIPE棟</p>${mapFigure('hospital-overview', '大学病院・IPE全体図', 'hospital', 16)}` : ''}
       </section>` : ''}
+      ${isElectiveSlot(event) ? electiveChoices(event) : ''}
       ${event.note ? `<p class="detail-note">${safe(event.note)}</p>` : ''}
       <section class="detail-section"><h3>出典</h3>
         <p>${sourceLink(event.source, event.page)}</p>
@@ -343,7 +367,8 @@ function start(data, mapUrls) {
         ${statusMessage(plan, date)}
       </section>`;
     }).join('');
-    const chart = timed.length ? timeChart(plans, timed, date) : '<p class="message empty">時刻付きの予定はありません。</p>';
+    const chart = timed.length || entries.some(({ event }) => event.allDay) ? timeChart(plans, timed, date) :
+      '<p class="message empty">時刻付きの予定はありません。</p>';
     return `${chart}${eventsByTime ? `<div class="time-board" aria-label="時刻順の予定">${eventsByTime}</div>` : ''}
       ${untimed ? `<section class="time-other"><h2>時刻指定なし・期間の予定</h2><div class="day-stack">${untimed}</div></section>` : ''}`;
   }
@@ -381,9 +406,12 @@ function start(data, mapUrls) {
           style="--top:${pct(start)}%;--length:${pct(end) - pct(start)}%;--left:${lane * laneWidth}%;--width:${laneWidth}%">
           <span>${safe(event.title)}</span></button>`;
       }).join('')).join('');
-      const undated = !blocks && plan.events.length ? `<a class="chart-undated" href="#untimed-grade-${grade}">
+      const allDay = plan.events.filter(event => event.allDay);
+      const fullDay = !blocks && allDay.length ? allDay.map(event => `<button class="chart-all-day g${grade}" type="button" data-event="${safe(event.id)}">
+        <small>終日</small><strong>${safe(event.title)}</strong></button>`).join('') : '';
+      const undated = !blocks && !fullDay && plan.events.length ? `<a class="chart-undated" href="#untimed-grade-${grade}">
         ${plan.events.some(event => event.kind === 'rotation') ? '臨床実習' : '時刻指定なし'}</a>` : '';
-      return { grade, blocks, undated };
+      return { grade, blocks, undated, fullDay };
     });
     return `<section class="cinema-chart" aria-label="学年別の時刻表。縦に時刻、横に学年" style="--chart-columns:${columns.length};--hours:${hours}">
       <div class="chart-head"><span>時刻</span>${columns.map(({ grade }) => gradeBadge(grade)).join('')}</div>
@@ -391,7 +419,7 @@ function start(data, mapUrls) {
         <div class="chart-times">${ticks.map(tick => `<time style="--top:${pct(tick)}%">${tick / 60}:00</time>`).join('')}</div>
         ${ticks.map(tick => `<span class="chart-guide" aria-hidden="true" style="--top:${pct(tick)}%"></span>`).join('')}
         <div class="chart-now" data-from="${early}" data-to="${late}" aria-hidden="true" hidden><span></span></div>
-        ${columns.map(({ grade, blocks, undated }) => `<div class="chart-track" aria-label="${grade}年">${blocks}${undated}</div>`).join('')}
+        ${columns.map(({ grade, blocks, undated, fullDay }) => `<div class="chart-track" aria-label="${grade}年">${blocks}${fullDay}${undated}</div>`).join('')}
       </div>
     </section>`;
   }
@@ -405,13 +433,15 @@ function start(data, mapUrls) {
   function updatePinnedPlan(plan, minute) {
     if (plan.dataset.minute === String(minute)) return;
     plan.dataset.minute = String(minute);
-    const entries = dayPlan(data, state.pin, state.date).events.flatMap(event =>
+    const events = dayPlan(data, state.pin, state.date).events;
+    const entries = events.flatMap(event =>
       eventSpans(data, event).map(([start, end]) => ({ start, from: minutes(start), to: minutes(end), title: event.title })),
     );
     const active = entries.filter(({ from, to }) => from <= minute && minute < to);
     const next = entries.filter(({ from }) => from > minute).sort((a, b) => a.from - b.from);
     const titles = list => [...new Set(list.map(item => item.title))].join(' ／ ');
-    plan.querySelector('[data-plan-current]').textContent = titles(active) || '該当する掲載予定なし';
+    const allDay = events.filter(event => event.allDay).map(event => ({ title: `${event.title}（終日）` }));
+    plan.querySelector('[data-plan-current]').textContent = titles([...allDay, ...active]) || '該当する掲載予定なし';
     plan.querySelector('[data-plan-next]').textContent = next.length
       ? `${next[0].start} ${titles(next.filter(({ from }) => from === next[0].from))}` : '本日の掲載予定なし';
   }
@@ -726,6 +756,7 @@ function start(data, mapUrls) {
     archive.innerHTML = state.view === 'cafeteria' ? '' : `<aside class="archive"><span><strong>${data.year}年度資料</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
       <span class="archive-links"><button type="button" class="text-button" data-year-months>月を選ぶ</button>
       <button type="button" class="text-button" data-mobile-settings>インストール・オフライン</button>
+      ${data.electives ? '<button type="button" class="text-button" data-elective-catalog>1年の選択科目</button>' : ''}
       <button type="button" class="text-button" data-annual="5">5年の年度予定</button>
       <button type="button" class="text-button" data-annual="6">6年の年度予定・模試</button></span></aside>`;
     renderControls();
@@ -751,6 +782,7 @@ function start(data, mapUrls) {
     }
     if (button.hasAttribute('data-year-months')) return showYearMonths();
     if (button.hasAttribute('data-mobile-settings')) return showMobileSettings();
+    if (button.hasAttribute('data-elective-catalog')) return showElectiveCatalog();
     if (button.dataset.yearMonth) {
       dialog.close();
       state.view = 'month';

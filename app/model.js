@@ -135,11 +135,13 @@ export function searchEvents(data, query, grade) {
     if ((grade && event.grade !== grade) || (event.date && isWeekend(event.date) && !event.weekend &&
         event.kind !== 'lesson' && event.kind !== 'period')) return false;
     const { status, places } = eventPlaces(data, event);
+    const electives = data.electives?.slots[event.electiveSlot]?.choices ?? [];
     const searchable = normalize([
       event.title, event.group, event.note,
       ...((event.instructors ?? []).flatMap(name => [name, nameKey(name)])),
       status === 'online' ? 'オンライン' : '',
-      status === 'ondemand' ? 'オンライン オンデマンド' : '',
+      status === 'ondemand' ? 'オンライン オンデマンド 動画視聴' : '',
+      ...electives.flatMap(choice => [choice.title, choice.teacher, choice.location, choice.mode]),
       ...places.flatMap(({ building, floor, room }) => [building, floor, room]),
     ].join(' '));
     return terms.every(term => searchable.includes(term));

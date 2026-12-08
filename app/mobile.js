@@ -3,12 +3,16 @@ window.addEventListener('beforeinstallprompt', event => {
   event.preventDefault();
   installPrompt = event;
 });
+window.addEventListener('appinstalled', () => {
+  installPrompt = undefined;
+  document.querySelectorAll('[data-app-install]').forEach(button => { button.hidden = true; });
+});
 
 const workerURL = new URL('../sw.js', import.meta.url);
 let registration;
 export function startOfflineSupport() {
   if (!('serviceWorker' in navigator)) return;
-  registration ??= navigator.serviceWorker.register(workerURL).catch(() => {
+  registration ??= navigator.serviceWorker.register(workerURL, { updateViaCache: 'none' }).catch(() => {
     registration = undefined;
     return null;
   });
@@ -73,7 +77,8 @@ export function mobileControls(panel) {
     const prompt = installPrompt;
     installPrompt = undefined;
     try {
-      const { outcome } = await prompt.prompt();
+      await prompt.prompt();
+      const { outcome } = await prompt.userChoice;
       if (outcome === 'accepted') install.hidden = true;
       else instructions.open = true;
     } catch {
@@ -90,7 +95,8 @@ export const mobileMarkup = `<div class="mobile-main">
   <p class="detail-note" role="status" data-offline-status>初回はネットにつないで保存してください。</p>
   <details class="mobile-guide" data-install-guide>
     <summary>Android・iPhoneでの入れ方</summary>
-    <p><strong>Android</strong>　Chromeのメニューから「ホーム画面に追加」または「インストール」。</p>
+    <p>ChatGPTなどのアプリ内で開いている場合は、ページをChromeまたはSafariで開いてください。</p>
+    <p><strong>Android</strong>　Chromeの︙から「ホーム画面に追加」→「インストール」。</p>
     <p><strong>iPhone</strong>　Safariの共有メニューから「ホーム画面に追加」。表示されたら「Webアプリとして開く」を選択。</p>
     <p>追加後はホーム画面から開き、オンラインで一度「オフライン保存・更新」を押します。</p>
   </details>
