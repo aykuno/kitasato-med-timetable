@@ -90,6 +90,7 @@ export function dayPlan(data, grade, date) {
       events.length ? 'partial' : ended && ended < date && date <= `${data.year + 1}-03-31` ? 'lecture-ended' :
         isWeekend(date) ? 'unknown' : day?.kind ?? 'unknown',
     events,
+    makeupSource: day?.makeupSource,
     free: (!isWeekend(date) || events.length ? day?.periods ?? [] : []).filter(period => !filled.has(period)),
   };
 }

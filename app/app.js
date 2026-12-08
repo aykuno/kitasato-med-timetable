@@ -128,7 +128,7 @@ function start(data, mapUrls) {
     } else {
       content = lessons.map(event => eventRow(event)).join('') + (plan.free.length ? freeRow(plan.free) : '');
     }
-    return special.map(event => eventRow(event)).join('') + content +
+    return makeupNotice(plan) + special.map(event => eventRow(event)).join('') + content +
       (rotations.length ? rotationRows(rotations, compact) : '') + statusMessage(plan, date);
   }
 
@@ -137,6 +137,14 @@ function start(data, mapUrls) {
     if (!source) return '';
     const target = page ?? source.page;
     return `<a href="${safe(sourceURL(source, target))}" target="_blank" rel="noopener noreferrer">${safe(label ?? source.title)}${target ? ` <span> p.${target}</span>` : ''}</a>`;
+  }
+
+  function makeupNotice(plan) {
+    if (!plan.makeupSource) return '';
+    const label = plan.events.some(event => event.makeup)
+      ? '1群の補講・試験は対象クラスの履修者のみ。該当しなければ休み。'
+      : '1群の補講なし（休み）';
+    return `<p class="grade-context">${label} ${sourceLink(plan.makeupSource, undefined, '補講一覧')}</p>`;
   }
 
   function showDialog(label, content) {
@@ -369,7 +377,8 @@ function start(data, mapUrls) {
     }).join('');
     const chart = timed.length || entries.some(({ event }) => event.allDay) ? timeChart(plans, timed, date) :
       '<p class="message empty">時刻付きの予定はありません。</p>';
-    return `${chart}${eventsByTime ? `<div class="time-board" aria-label="時刻順の予定">${eventsByTime}</div>` : ''}
+    const firstYear = plans.find(([grade]) => grade === 1)[1];
+    return `${makeupNotice(firstYear)}${chart}${eventsByTime ? `<div class="time-board" aria-label="時刻順の予定">${eventsByTime}</div>` : ''}
       ${untimed ? `<section class="time-other"><h2>時刻指定なし・期間の予定</h2><div class="day-stack">${untimed}</div></section>` : ''}`;
   }
 
@@ -434,9 +443,10 @@ function start(data, mapUrls) {
     if (plan.dataset.minute === String(minute)) return;
     plan.dataset.minute = String(minute);
     const events = dayPlan(data, state.pin, state.date).events;
-    const entries = events.flatMap(event =>
-      eventSpans(data, event).map(([start, end]) => ({ start, from: minutes(start), to: minutes(end), title: event.title })),
-    );
+    const entries = events.flatMap(event => {
+      const title = event.makeup ? `${event.title}（履修者のみ）` : event.title;
+      return eventSpans(data, event).map(([start, end]) => ({ start, from: minutes(start), to: minutes(end), title }));
+    });
     const active = entries.filter(({ from, to }) => from <= minute && minute < to);
     const next = entries.filter(({ from }) => from > minute).sort((a, b) => a.from - b.from);
     const titles = list => [...new Set(list.map(item => item.title))].join(' ／ ');
