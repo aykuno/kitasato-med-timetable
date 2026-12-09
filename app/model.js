@@ -18,6 +18,13 @@ export function tokyoClock(now = new Date()) {
 
 export const tokyoToday = now => tokyoClock(now).date;
 
+export function academicYear(date) {
+  const year = Number(date.slice(0, 4));
+  return date.slice(5) < '04-01' ? year - 1 : year;
+}
+
+export const academicRange = year => ({ start: `${year}-04-01`, end: `${year + 1}-03-31` });
+
 export function shift(date, days) {
   const result = utcDate(date);
   result.setUTCDate(result.getUTCDate() + days);
@@ -100,7 +107,7 @@ export function eventPlaces(data, event) {
     return { status: event.mode, places: [] };
   }
   const room = data.coverage[event.grade]?.commonRoom;
-  const ids = event.locations ?? (event.useCommonRoom && room ? [room] : []);
+  const ids = event.locations ?? (event.useCommonRoom && room && !isCalendarEvent(event) ? [room] : []);
   return {
     status: event.partialLocation ? 'partial' : ids.length ? 'confirmed' : 'missing',
     places: ids.filter(id => data.locations[id]).map(id => ({ id, ...data.locations[id] })),
@@ -109,18 +116,48 @@ export function eventPlaces(data, event) {
 
 export const minutes = value => Number(value.slice(0, -3)) * 60 + Number(value.slice(-2));
 
-export function eventSpans(data, event) {
-  if (event.mode === 'ondemand') return [];
+export function isCalendarEvent(event) {
+  if (event.calendar !== undefined) return event.calendar;
+  if (event.allDay) return false;
+  if (event.kind === 'lesson') return /^(健康診断|合同慰霊祭|墓前祭|北里祭準備日?)$/.test(event.title);
+  if (event.kind === 'period') {
+    return /休業|北里祭|オリエンテーション/.test(event.title) && !/再実習|再試験/.test(event.title);
+  }
+  return event.kind === 'annual' && (/発表|判定/.test(event.title) ||
+    !/試験|模試|CBT|OSCE|演習|臨床実習入門|医学研究入門/.test(event.title));
+}
+
+export function mergeCalendarEvents(events) {
+  const key = event => [event.grade, event.date, event.title.replace(/^北里大学(?=合同慰霊祭$)/, '')].join('|');
+  const annual = new Map(events.filter(event => event.kind === 'annual' && isCalendarEvent(event)).map(event => [key(event), event]));
+  const merged = new Set();
+  const rows = events.map(event => {
+    if (event.kind !== 'lesson' || !isCalendarEvent(event)) return event;
+    const calendar = annual.get(key(event));
+    if (!calendar) return event;
+    merged.add(calendar.id);
+    return { ...event, title: calendar.title, locations: event.locations ?? calendar.locations,
+      calendar: true, annual: true, calendarSource: { key: calendar.source, page: calendar.page } };
+  });
+  return rows.filter(event => !merged.has(event.id));
+}
+
+function scheduledSpans(data, event) {
   if (event.startTime) return [[event.startTime, event.endTime ?? event.startTime]];
   if (/^\d{1,2}:\d\d$/.test(event.timeLabel ?? '')) return [[event.timeLabel, event.timeLabel]];
   const table = data.periods[event.clock ?? data.gradeClocks?.[event.grade]] ?? [];
   return (event.periods ?? []).map(period => table[period - 1]).filter(Boolean);
 }
 
+export function eventSpans(data, event) {
+  return event.mode === 'ondemand' || isCalendarEvent(event) ? [] : scheduledSpans(data, event);
+}
+
 export function eventTime(data, event) {
   if (event.timeLabel) return event.timeLabel;
-  const spans = eventSpans(data, event);
-  return spans.length ? spans.map(([start, end]) => start === end ? start : `${start}–${end}`).join(' / ') : '時刻未掲載';
+  const spans = event.mode === 'ondemand' ? [] : scheduledSpans(data, event);
+  return spans.length ? spans.map(([start, end]) => start === end ? start : `${start}–${end}`).join(' / ')
+    : isCalendarEvent(event) ? '' : '時刻未掲載';
 }
 
 const normalize = value => value.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,

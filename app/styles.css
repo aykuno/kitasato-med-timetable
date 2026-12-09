@@ -30,6 +30,9 @@ p, h1, h2, h3 { margin: 0; }
 .edition { margin-left: auto; display: grid; grid-template-columns: auto auto; align-items: center; gap: .12rem .4rem; line-height: 1.2; color: #e8f5f0; border: 1px solid #496566; border-radius: .65rem; padding: .48rem .53rem; font-size: .75rem; white-space: nowrap; }
 .edition > span { width: .38rem; height: .38rem; border-radius: 50%; background: #9be3c4; }
 .edition small { grid-column: 2; color: #c2dfda; font-size: .72rem; }
+.edition:has(select) { display: block; flex-shrink: 0; padding: 0; }
+.edition select { display: block; min-height: 2.7rem; padding: 0 .44rem; border: 0; border-radius: inherit; background: var(--dark); color: #e8f5f0; font-weight: 700; }
+.edition select:focus-visible { outline-color: #9be3c4; }
 .navigation { background: var(--white); border-bottom: 1px solid var(--line); position: sticky; z-index: 1; top: 0; }
 .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 37rem; min-height: 3.25rem; }
 .tabs button { display: flex; align-items: center; justify-content: center; gap: .55rem; border: 0; border-bottom: 3px solid transparent; padding: .6rem .3rem .45rem; font-weight: 700; color: var(--muted); }
@@ -62,6 +65,7 @@ main[data-view=today] .view-title h1 { font-size: clamp(1.2rem, 6vw, 1.52rem); }
 .date-nav { display: grid; grid-template-columns: 2.7rem minmax(0, 1fr) 2.7rem 2.65rem; min-height: 3rem; align-items: stretch; border: 1px solid var(--line); border-radius: .78rem; background: var(--white); }
 .date-nav > button { font-size: 1.68rem; line-height: 1; border: 0; padding: 0; border-radius: .7rem; }
 .date-nav > button:hover { background: var(--mint); }
+.date-nav > button:disabled { opacity: .35; cursor: default; background: none; }
 .date-title { display: grid; place-items: center; text-align: center; white-space: nowrap; font-size: 1.12rem; font-weight: 780; font-variant-numeric: tabular-nums; }
 .date-input { position: relative; display: grid; place-items: center; border-left: 1px solid var(--line); color: var(--green); }
 .date-input:focus-within { outline: 3px solid #287d72; outline-offset: 1px; }
@@ -248,6 +252,7 @@ dialog::backdrop { background: #122a2b83; }
 .grade-context button { color: var(--green); margin-left: auto; min-height: 2rem; }
 .annual-event { background: #fffbef; }
 .annual-event .when strong { color: #744c1a; }
+.calendar-events { margin: .35rem 0; background: #fffbef; border-radius: .5rem; }
 .annual-list { list-style: none; margin: 0; padding: 0; }
 .annual-row { display: grid; gap: .3rem; width: 100%; padding: .65rem .4rem; min-height: 2.8rem; border: 0; border-bottom: 1px solid var(--line); text-align: left; }
 .annual-row:hover { background: var(--mint); }

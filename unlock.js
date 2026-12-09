@@ -61,7 +61,7 @@ async function openTimetable(bundle) {
   document.title = page.title;
   document.body.classList.remove('locked');
   document.body.replaceChildren(...page.body.children);
-  mountTimetable(bundle.data, mapUrls);
+  mountTimetable(bundle.data, mapUrls, bundle.editions);
   document.querySelector('.tabs [aria-current="page"]').focus({ preventScroll: true });
   window.addEventListener('pageshow', event => {
     if (event.persisted) location.reload();
