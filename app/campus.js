@@ -38,7 +38,7 @@ export const campusPlaces = [
     note: 'L1号館の南側、M1〜M7号館の右上にある扇形の建物です。',
   },
   {
-    id: 'bus', mark: '8', point: [58.5, 74.2], name: '路線バスのりば',
+    id: 'bus', mark: '8', point: [58.5, 74.2], name: '路線バスのりば', aliases: 'バス停 バス乗り場',
     note: '「北里大学病院・北里大学」の病院前のりば。病院本館・東館の車寄せ側に並んでいます。',
   },
   {

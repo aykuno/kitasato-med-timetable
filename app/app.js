@@ -18,9 +18,9 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   const controls = document.querySelector('#controls');
   const schedule = document.querySelector('#schedule');
   const dialog = document.querySelector('#detail');
-  const tabs = document.querySelector('.tabs');
-  tabs.querySelector('[data-view="places"]').insertAdjacentHTML('afterend',
-    '<button type="button" data-view="campus" aria-label="キャンパスマップ"><i class="icon icon-pin" aria-hidden="true"></i>地図</button>');
+  const placeTab = document.querySelector('.tabs [data-view="places"]');
+  placeTab.lastChild.textContent = '地図';
+  placeTab.setAttribute('aria-label', '地図・場所');
   const mastheadEdition = document.querySelector('.edition');
   const yearControl = document.createElement('select');
   yearControl.id = 'edition-year';
@@ -612,24 +612,56 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       : '<p class="message empty">該当する予定はありません。</p>');
   }
 
-  function renderPlaces() {
-    const terms = state.placeQuery.normalize('NFKC').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const placeKey = value => value.normalize('NFKC').toLowerCase();
+
+  function venuesByBuilding(terms = []) {
     const byBuilding = new Map();
     for (const [id, place] of Object.entries(data.locations)) {
-      const searchable = [id, place.room, place.building, place.floor].join(' ').normalize('NFKC').toLowerCase();
+      const searchable = placeKey([id, place.room, place.building, place.floor].join(' '));
       if (!terms.every(term => searchable.includes(term))) continue;
       if (!byBuilding.has(place.building)) byBuilding.set(place.building, []);
       byBuilding.get(place.building).push({ id, ...place });
     }
-    schedule.innerHTML = byBuilding.size ? `<div class="venue-list">${[...byBuilding].map(([building, places]) => `
+    return byBuilding;
+  }
+
+  function venueList(byBuilding) {
+    return byBuilding.size ? `<div class="venue-list">${[...byBuilding].map(([building, places]) => `
       <section class="grade-card"><h2>${safe(building)}</h2>
         ${places.map(place => `<button type="button" data-place="${safe(place.id)}" class="venue-row">
           <strong>${safe(place.room)}</strong><span>${safe(place.floor ?? '学外')}</span><i class="chevron" aria-hidden="true"></i>
         </button>`).join('')}
-      </section>`).join('')}</div>` : '<p class="message empty">該当する場所はありません。</p>';
+      </section>`).join('')}</div>` : '';
   }
 
-  function renderCampus() {
+  function campusChoices(places) {
+    return `<div class="campus-places">${places.map(({ id, mark, name }) => `
+      <button type="button" class="campus-place" data-campus-place="${id}" aria-pressed="${id === campus.selected.id}">
+        <span aria-hidden="true">${mark}</span><strong>${safe(name)}</strong>
+      </button>`).join('')}</div>`;
+  }
+
+  function renderPlaceResults(selectMatch = false) {
+    const terms = placeKey(state.placeQuery).trim().split(/\s+/).filter(Boolean);
+    const results = schedule.querySelector('#place-results');
+    const directory = schedule.querySelector('.place-directory');
+    results.hidden = !terms.length;
+    directory.hidden = !!terms.length;
+    if (!terms.length) {
+      results.replaceChildren();
+      return;
+    }
+    const rooms = venuesByBuilding(terms);
+    const pins = campusPlaces.filter(place => {
+      const searchable = placeKey([place.name, place.building, place.aliases].join(' '));
+      return rooms.has(place.building) || terms.every(term => searchable.includes(term));
+    });
+    results.innerHTML = `<h2>検索結果</h2>${pins.length ? campusChoices(pins) : ''}${venueList(rooms)}
+      ${!rooms.size && !pins.length ? '<p class="message empty">該当する場所はありません。</p>' : ''}`;
+    if (selectMatch && pins.length === 1 && campus.selected !== pins[0]) selectCampusPlace(pins[0]);
+  }
+
+  function renderPlaces() {
     const [left, top, width, height] = campusAreas[campus.area];
     const map = base.maps.campus;
     const frameStyle = `--map-ratio:${map.width * width} / ${map.height * height};
@@ -637,7 +669,8 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     const pins = campusPlaces.map(({ id, mark, point: [x, y], name }) => `
       <button type="button" class="campus-pin" data-campus-place="${id}" aria-label="${safe(name)}"
         style="--x:${100 * (x - left) / width}%;--y:${100 * (y - top) / height}%">${mark}</button>`).join('');
-    schedule.innerHTML = `<div class="campus-layout">
+    schedule.innerHTML = `<section id="place-results" class="place-results" aria-label="場所の検索結果" tabindex="-1" hidden></section>
+    <div class="campus-layout">
       <section class="campus-board" aria-label="相模原キャンパスの地図">
         <div class="campus-tools">
           <div class="segmented" role="group" aria-label="地図の表示範囲">
@@ -657,12 +690,11 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       </section>
       <section class="campus-side" aria-label="建物・施設を選択">
         <div class="campus-detail grade-card" data-campus-detail aria-live="polite"></div>
-        <div class="campus-places">${campusPlaces.map(({ id, mark, name }) => `
-          <button type="button" class="campus-place" data-campus-place="${id}">
-            <span aria-hidden="true">${mark}</span><strong>${safe(name)}</strong>
-          </button>`).join('')}</div>
+        ${campusChoices(campusPlaces)}
       </section>
-    </div>`;
+    </div>
+    <details class="place-directory"><summary>教室・施設一覧</summary>${venueList(venuesByBuilding())}</details>`;
+    renderPlaceResults();
     selectCampusPlace(campus.selected);
   }
 
@@ -832,11 +864,6 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   }
 
   function renderControls() {
-    if (state.view === 'campus') {
-      controls.innerHTML = `<header class="view-title"><div><h1>キャンパスマップ</h1>
-        <p>相模原キャンパス · 建物を選ぶと位置と案内を表示します</p></div></header>`;
-      return;
-    }
     if (state.view === 'cafeteria') {
       const currentWeek = weekOf(state.date).filter(inRange);
       const weeks = (data.cafeteria?.weeks ?? []).filter(week => inRange(week.start));
@@ -852,9 +879,10 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       return;
     }
     if (state.view === 'places') {
-      controls.innerHTML = `<header class="view-title"><h1>場所を探す</h1></header>
+      controls.innerHTML = `<header class="view-title"><div><h1>地図・場所</h1><p>相模原キャンパス</p></div></header>
         <div class="search-controls"><label class="search-field"><i class="icon icon-search" aria-hidden="true"></i>
-          <input id="place-query" type="search" autocomplete="off" aria-label="教室名・建物名" placeholder="教室名・建物名" value="${safe(state.placeQuery)}">
+          <input id="place-query" type="search" autocomplete="off" aria-label="教室・建物・施設を探す"
+            placeholder="教室・建物・施設を探す（例 M101）" value="${safe(state.placeQuery)}">
         </label></div>`;
       return;
     }
@@ -917,7 +945,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    archive.innerHTML = ['campus', 'cafeteria'].includes(state.view) ? '' : `<aside class="archive"><span><strong>${data.year}年度${published() ? '資料' : ''}</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
+    archive.innerHTML = ['places', 'cafeteria'].includes(state.view) ? '' : `<aside class="archive"><span><strong>${data.year}年度${published() ? '資料' : ''}</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
       <span class="archive-links"><button type="button" class="text-button" data-year-months>月を選ぶ</button>
       <button type="button" class="text-button" data-mobile-settings>インストール・オフライン</button>
       ${data.electives ? '<button type="button" class="text-button" data-elective-catalog>1年の選択科目</button>' : ''}
@@ -935,7 +963,6 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     if (state.view === 'month') renderMonth();
     if (state.view === 'faculty') renderFaculty();
     if (state.view === 'places') renderPlaces();
-    if (state.view === 'campus') renderCampus();
     if (state.view === 'cafeteria') renderCafeteria();
   }
 
@@ -945,7 +972,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     if (button.dataset.campusArea) {
       campus.area = button.dataset.campusArea;
       campus.enlarged = false;
-      renderCampus();
+      renderPlaces();
       schedule.querySelector('[data-campus-area][aria-pressed="true"]').focus({ preventScroll: true });
       return;
     }
@@ -957,12 +984,21 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       if (campus.enlarged) centerCampusMap();
       return;
     }
-    if (button.dataset.campusPlace) return selectCampusPlace(campusPlaces.find(place => place.id === button.dataset.campusPlace));
+    if (button.dataset.campusPlace) {
+      selectCampusPlace(campusPlaces.find(place => place.id === button.dataset.campusPlace));
+      if (button.closest('#place-results')) {
+        schedule.querySelector('.campus-board').scrollIntoView({ block: 'start' });
+        schedule.querySelector('.campus-pin[aria-pressed="true"]').focus({ preventScroll: true });
+      }
+      return;
+    }
     if (button.hasAttribute('data-campus-rooms')) {
-      state.view = 'places';
       state.placeQuery = campus.selected.building;
-      render();
-      controls.querySelector('#place-query').focus({ preventScroll: true });
+      controls.querySelector('#place-query').value = state.placeQuery;
+      renderPlaceResults();
+      const results = schedule.querySelector('#place-results');
+      results.scrollIntoView({ block: 'start' });
+      results.focus({ preventScroll: true });
       return;
     }
     if (button.hasAttribute('data-campus-hospital')) {
@@ -1096,7 +1132,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       renderFaculty();
     } else if (target.id === 'place-query') {
       state.placeQuery = target.value;
-      renderPlaces();
+      renderPlaceResults(true);
     }
   });
 

@@ -189,7 +189,6 @@ dialog::backdrop { background: #122a2b83; }
 
 .tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 48rem; }
 .tabs:has([data-view=cafeteria]) { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 53rem; }
-.tabs:has([data-view=campus]) { grid-template-columns: repeat(8, minmax(0, 1fr)); max-width: 58rem; }
 .tabs button { gap: .3rem; white-space: nowrap; }
 .icon-person::before { content: ""; position: absolute; top: 0; left: .32rem; width: .38rem; height: .38rem; border: 1.5px solid; border-radius: 50%; }
 .icon-person::after { content: ""; position: absolute; left: .12rem; bottom: 0; width: .78rem; height: .38rem; border: 1.5px solid; border-radius: .38rem .38rem .12rem .12rem; }
@@ -230,6 +229,13 @@ dialog::backdrop { background: #122a2b83; }
 .icon-pin::before { content: ""; position: absolute; left: .16rem; top: 0; width: .68rem; height: .68rem; border: 1.5px solid; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
 .icon-pin::after { content: ""; position: absolute; left: .4rem; top: .26rem; width: .2rem; height: .2rem; border-radius: 50%; background: currentColor; }
 .campus-layout { display: grid; gap: .85rem; align-items: start; }
+.campus-board, .place-results { scroll-margin-top: 4rem; }
+.place-results { margin-bottom: 1rem; }
+.place-results > h2 { margin-bottom: .42rem; font-size: 1.02rem; }
+.place-results > .campus-places { margin-bottom: .48rem; }
+.place-directory { margin-top: .9rem; }
+.place-directory > summary { padding: .62rem .75rem; color: var(--green); cursor: pointer; }
+.place-directory > .venue-list { margin-top: .42rem; }
 .campus-layout > * { min-width: 0; }
 .campus-tools { display: flex; align-items: center; justify-content: space-between; gap: .45rem; flex-wrap: wrap; }
 .campus-map .map-frame {
