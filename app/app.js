@@ -1,4 +1,5 @@
 import { mobileControls, mobileMarkup } from './mobile.js';
+import { campusAreas, campusPlaces } from './campus.js';
 import {
   grades, tokyoClock, tokyoToday, academicYear, academicRange, shift, weekOf, shiftMonth, monthDates, dateLabel, weekday,
   weekdayLabel, rangeLabel, dayPlan, isCalendarEvent, mergeCalendarEvents, eventPlaces, eventTime, eventSpans, minutes, isWeekend, isDayShown,
@@ -17,6 +18,9 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   const controls = document.querySelector('#controls');
   const schedule = document.querySelector('#schedule');
   const dialog = document.querySelector('#detail');
+  const tabs = document.querySelector('.tabs');
+  tabs.querySelector('[data-view="places"]').insertAdjacentHTML('afterend',
+    '<button type="button" data-view="campus" aria-label="キャンパスマップ"><i class="icon icon-pin" aria-hidden="true"></i>地図</button>');
   const mastheadEdition = document.querySelector('.edition');
   const yearControl = document.createElement('select');
   yearControl.id = 'edition-year';
@@ -44,6 +48,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   } catch { /* Browser storage is optional. */ }
   if (!years().includes(preferredYear) || preferredYear === academicYear(clockDate)) preferredYear = 0;
   const state = { view: 'today', date: clockDate, pin: grades.includes(pinned) ? pinned : 0, weekGrade: 0, searchGrade: 0, query: '', roomFilter: '', placeQuery: '', facultyQuery: '', facultyTeacher: '', dayMode: 'list' };
+  const campus = { area: 'medicine', selected: campusPlaces[0], enlarged: false };
   const kanaKey = value => value.normalize('NFKC').replace(/[ァ-ヶ]/g, char => String.fromCharCode(char.charCodeAt(0) - 96));
   const teacherReading = name => data.teacherReadings?.[name] ?? (/^[ぁ-ゖァ-ヶー・\s]+$/.test(name) ? name : '');
   const collator = new Intl.Collator('ja');
@@ -185,8 +190,8 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     return `<section class="calendar-events" aria-label="この日の行事">${events.map(event => eventRow(event, { showGrade })).join('')}</section>`;
   }
 
-  function sourceLink(key, page, label) {
-    const source = data.sources[key];
+  function sourceLink(key, page, label, sources = data.sources) {
+    const source = sources[key];
     if (!source) return '';
     const target = page ?? source.page;
     return `<a href="${safe(sourceURL(source, target))}" target="_blank" rel="noopener noreferrer">${safe(label ?? source.title)}${target ? ` <span> p.${target}</span>` : ''}</a>`;
@@ -207,9 +212,9 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     dialog.scrollTop = 0;
   }
 
-  function mapFigure(image, label, source, page, pins = []) {
+  function mapFigure(image, label, source, page, pins = [], edition = data) {
     if (!image || !mapUrls[image]) return '';
-    const metadata = data.maps[image];
+    const metadata = edition.maps[image];
     const fitWidth = Math.round(metadata.width / metadata.height * 3400) / 100;
     const markers = pins.map(({ point: [x, y], label, origin }, index) => `<span
       class="map-marker ${origin ? 'origin' : ''}" style="--x:${x}%;--y:${y}%" ${index === 0 ? 'data-map-focus' : ''}>
@@ -218,7 +223,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       <div class="map-viewport"><div class="map-frame">
         <img src="${safe(mapUrls[image])}" alt="${safe(label)}" width="${metadata.width}" height="${metadata.height}" loading="lazy">
         ${markers}</div></div>
-      <figcaption><span>${sourceLink(source, page)}</span>
+      <figcaption><span>${sourceLink(source, page, undefined, edition.sources)}</span>
       <button type="button" class="text-button" data-map-zoom aria-pressed="false">拡大</button></figcaption>
     </figure>`;
   }
@@ -624,6 +629,64 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       </section>`).join('')}</div>` : '<p class="message empty">該当する場所はありません。</p>';
   }
 
+  function renderCampus() {
+    const [left, top, width, height] = campusAreas[campus.area];
+    const map = base.maps.campus;
+    const frameStyle = `--map-ratio:${map.width * width} / ${map.height * height};
+      --image-width:${10000 / width}%;--image-left:${-100 * left / width}%;--image-top:${-100 * top / height}%`;
+    const pins = campusPlaces.map(({ id, mark, point: [x, y], name }) => `
+      <button type="button" class="campus-pin" data-campus-place="${id}" aria-label="${safe(name)}"
+        style="--x:${100 * (x - left) / width}%;--y:${100 * (y - top) / height}%">${mark}</button>`).join('');
+    schedule.innerHTML = `<div class="campus-layout">
+      <section class="campus-board" aria-label="相模原キャンパスの地図">
+        <div class="campus-tools">
+          <div class="segmented" role="group" aria-label="地図の表示範囲">
+            <button type="button" data-campus-area="medicine" aria-pressed="${campus.area === 'medicine'}">医学部周辺</button>
+            <button type="button" data-campus-area="full" aria-pressed="${campus.area === 'full'}">全体図</button>
+          </div>
+          <button type="button" class="pill" data-campus-zoom aria-pressed="${campus.enlarged}">${campus.enlarged ? '元のサイズ' : '拡大'}</button>
+        </div>
+        <figure class="map-figure campus-map ${campus.enlarged ? 'enlarged' : ''}">
+          <div class="map-viewport"><div class="map-frame" style="${frameStyle}">
+            <img src="${safe(mapUrls.campus)}" alt="北里大学 相模原キャンパスの公式案内図"
+              width="${map.width}" height="${map.height}">${pins}
+          </div></div>
+          <figcaption><strong class="campus-origin-key">M 新M号館</strong>
+            ${sourceLink('campus', map.page, '公式構内図（2026年4月）', base.sources)}</figcaption>
+        </figure>
+      </section>
+      <section class="campus-side" aria-label="建物・施設を選択">
+        <div class="campus-detail grade-card" data-campus-detail aria-live="polite"></div>
+        <div class="campus-places">${campusPlaces.map(({ id, mark, name }) => `
+          <button type="button" class="campus-place" data-campus-place="${id}">
+            <span aria-hidden="true">${mark}</span><strong>${safe(name)}</strong>
+          </button>`).join('')}</div>
+      </section>
+    </div>`;
+    selectCampusPlace(campus.selected);
+  }
+
+  function selectCampusPlace(place) {
+    campus.selected = place;
+    for (const button of schedule.querySelectorAll('[data-campus-place]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.campusPlace === place.id));
+    }
+    schedule.querySelector('[data-campus-detail]').innerHTML = `
+      <h2>${safe(place.name)}</h2><p>${safe(place.note)}</p>
+      <div class="campus-detail-actions">
+        ${place.building ? '<button type="button" class="pill" data-campus-rooms>教室・平面図</button>' : ''}
+        ${place.hospitalMap ? '<button type="button" class="pill" data-campus-hospital>病院・IPEの詳細図</button>' : ''}
+        ${place.cafeteria ? '<button type="button" class="pill" data-view="cafeteria">学食メニュー</button>' : ''}
+      </div>`;
+    if (campus.enlarged) centerCampusMap();
+  }
+
+  function centerCampusMap() {
+    const viewport = schedule.querySelector('.campus-map .map-viewport');
+    const pin = viewport.querySelector('.campus-pin[aria-pressed="true"]');
+    viewport.scrollTo(pin.offsetLeft - viewport.clientWidth / 2, pin.offsetTop - viewport.clientHeight / 2);
+  }
+
   function renderMonth() {
     const month = state.date.slice(0, 7);
     const dates = monthDates(state.date);
@@ -769,6 +832,11 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   }
 
   function renderControls() {
+    if (state.view === 'campus') {
+      controls.innerHTML = `<header class="view-title"><div><h1>キャンパスマップ</h1>
+        <p>相模原キャンパス · 建物を選ぶと位置と案内を表示します</p></div></header>`;
+      return;
+    }
     if (state.view === 'cafeteria') {
       const currentWeek = weekOf(state.date).filter(inRange);
       const weeks = (data.cafeteria?.weeks ?? []).filter(week => inRange(week.start));
@@ -849,7 +917,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    archive.innerHTML = state.view === 'cafeteria' ? '' : `<aside class="archive"><span><strong>${data.year}年度${published() ? '資料' : ''}</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
+    archive.innerHTML = ['campus', 'cafeteria'].includes(state.view) ? '' : `<aside class="archive"><span><strong>${data.year}年度${published() ? '資料' : ''}</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
       <span class="archive-links"><button type="button" class="text-button" data-year-months>月を選ぶ</button>
       <button type="button" class="text-button" data-mobile-settings>インストール・オフライン</button>
       ${data.electives ? '<button type="button" class="text-button" data-elective-catalog>1年の選択科目</button>' : ''}
@@ -867,12 +935,40 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     if (state.view === 'month') renderMonth();
     if (state.view === 'faculty') renderFaculty();
     if (state.view === 'places') renderPlaces();
+    if (state.view === 'campus') renderCampus();
     if (state.view === 'cafeteria') renderCafeteria();
   }
 
   document.addEventListener('click', click => {
     const button = click.target.closest('button');
     if (!button) return;
+    if (button.dataset.campusArea) {
+      campus.area = button.dataset.campusArea;
+      campus.enlarged = false;
+      renderCampus();
+      schedule.querySelector('[data-campus-area][aria-pressed="true"]').focus({ preventScroll: true });
+      return;
+    }
+    if (button.hasAttribute('data-campus-zoom')) {
+      campus.enlarged = !campus.enlarged;
+      button.setAttribute('aria-pressed', String(campus.enlarged));
+      button.textContent = campus.enlarged ? '元のサイズ' : '拡大';
+      schedule.querySelector('.campus-map').classList.toggle('enlarged', campus.enlarged);
+      if (campus.enlarged) centerCampusMap();
+      return;
+    }
+    if (button.dataset.campusPlace) return selectCampusPlace(campusPlaces.find(place => place.id === button.dataset.campusPlace));
+    if (button.hasAttribute('data-campus-rooms')) {
+      state.view = 'places';
+      state.placeQuery = campus.selected.building;
+      render();
+      controls.querySelector('#place-query').focus({ preventScroll: true });
+      return;
+    }
+    if (button.hasAttribute('data-campus-hospital')) {
+      return showDialog('大学病院・IPE棟', `<h2 id="detail-title">大学病院・IPEの詳細図</h2>
+        ${mapFigure('hospital-overview', '北里大学病院・IPE棟の詳細図', 'hospital', 16, [], base)}`);
+    }
     if (button.id === 'about') return showAbout();
     if (button.dataset.event) return showEvent(eventIndex.get(button.dataset.event));
     if (button.dataset.place) return showPlace(button.dataset.place);

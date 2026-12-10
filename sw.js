@@ -1,10 +1,10 @@
 const base = new URL(self.registration.scope);
 const url = file => new URL(file, base).href;
 const cachePrefix = 'timetable:' + base.href + ':offline-';
-const cacheName = cachePrefix + 'v7';
+const cacheName = cachePrefix + 'v8';
 const shell = [
   './', 'index.html', 'gate.css', 'unlock.js', 'manifest.webmanifest',
-  'app/app.js', 'app/model.js', 'app/styles.css', 'app/mobile.js',
+  'app/app.js', 'app/model.js', 'app/styles.css', 'app/mobile.js', 'app/campus.js',
   'icons/calendar-180.png', 'icons/calendar-192.png', 'icons/calendar-512.png',
 ];
 const shellURLs = new Set(shell.map(url));
