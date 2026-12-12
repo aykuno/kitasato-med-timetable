@@ -3,7 +3,7 @@ import { campusAreas, campusPlaces } from './campus.js';
 import {
   grades, tokyoClock, tokyoToday, academicYear, academicRange, shift, weekOf, shiftMonth, monthDates, dateLabel, weekday,
   weekdayLabel, rangeLabel, dayPlan, isCalendarEvent, mergeCalendarEvents, eventPlaces, eventTime, eventSpans, minutes, isWeekend, isDayShown,
-  nextShownDay, searchEvents, nameMatches, sourceURL,
+  nextShownDay, searchEvents, nameMatches, sourceURL, lessonStatus,
 } from './model.js';
 
 function safe(value) {
@@ -101,6 +101,10 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   const dateValid = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
   const badge = (label, type = '') => `<span class="badge ${type}">${safe(label)}</span>`;
   const gradeBadge = grade => `<span class="grade-badge g${grade}">${grade}<small>年</small></span>`;
+  const closureLabel = plan => plan.closed ? '休校' : '休業期間';
+  const hasMakeup = plan => plan.makeupLessons.length > 0 || Boolean(plan.makeupDay);
+  const lessonLabel = event => lessonStatus(event) === 'cancelled' ? '休講' : /試験/.test(event.title) ? '補講日の試験' : '補講';
+  const lessonTitle = event => lessonStatus(event) === 'cancelled' ? event.title.replace(/[（(]休講[）)]$/, '').trim() : event.title;
   const isElectiveSlot = event => event.grade === 1 && event.title === '人間形成の基礎科目' && data.electives;
 
   function placeLine(event) {
@@ -115,6 +119,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
 
   function eventRow(event, { showGrade = false, showDate = false } = {}) {
     const calendar = isCalendarEvent(event);
+    const status = lessonStatus(event);
     const periods = event.periods?.join('・');
     const displayDate = showDate && !['rotation', 'period'].includes(event.kind) ? weekdayLabel(event.date) : '';
     const time = ['rotation', 'period'].includes(event.kind) ? rangeLabel(event.start, event.end) : event.mode === 'ondemand' ? '視聴時刻の指定なし' : eventTime(data, event);
@@ -126,11 +131,11 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     if (event.mode === 'ondemand') kind = '配信';
     if (calendar) kind = '行事';
     const slotClass = event.annual || calendar ? ' annual-event' : '';
-    const venue = event.kind === 'period' || (calendar && eventPlaces(data, event).status === 'missing') ? '' : placeLine(event);
-    return `<button class="event${slotClass}" type="button" data-event="${safe(event.id)}">
+    const venue = status === 'cancelled' || event.kind === 'period' || (calendar && eventPlaces(data, event).status === 'missing') ? '' : placeLine(event);
+    return `<button class="event${slotClass}${status ? ` event-${status}` : ''}" type="button" data-event="${safe(event.id)}">
       <span class="when"><strong>${safe(kind)}</strong>${displayDate ? `<span>${safe(displayDate)}</span>` : ''}${time ? `<span>${safe(time)}</span>` : ''}</span>
       <span class="event-body">
-        <span class="event-title">${safe(event.title)}</span>
+        <span class="event-title">${status ? badge(lessonLabel(event), status) : ''}${safe(lessonTitle(event))}</span>
         ${event.instructors?.length ? `<span class="event-teacher">${safe(event.instructors.join('、'))}</span>` : ''}
         <span class="event-place">${showGrade ? badge(event.grade + '年', 'soft') : ''}${event.group ? badge(event.group, 'group') : ''}${venue}</span>
       </span>
@@ -154,6 +159,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   }
 
   function statusMessage(plan, date) {
+    if (plan.closed) return '';
     if (plan.status === 'overview') return '<p class="status-row">年間時間表の記載</p>';
     if (plan.status === 'lecture-ended') return '<p class="status-row">この日付の予定は公開資料に掲載されていません。</p>';
     if (plan.status === 'unknown') {
@@ -168,7 +174,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   }
 
   function planBody(plan, date, compact = false) {
-    const classes = plan.events.filter(event => !isCalendarEvent(event));
+    const classes = plan.remaining.filter(event => !isCalendarEvent(event));
     const rotations = classes.filter(event => event.kind === 'rotation');
     const special = classes.filter(event => event.annual);
     const lessons = classes.filter(event => event.kind !== 'rotation' && !event.annual);
@@ -180,7 +186,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     } else {
       content = lessons.map(event => eventRow(event)).join('') + (plan.free.length ? freeRow(plan.free) : '');
     }
-    return makeupNotice(plan) + calendarRows(plan.events.filter(isCalendarEvent)) +
+    return planNotices(plan) + calendarRows(plan.remaining.filter(isCalendarEvent)) +
       special.map(event => eventRow(event)).join('') + content +
       (rotations.length ? rotationRows(rotations, compact) : '') + statusMessage(plan, date);
   }
@@ -197,12 +203,18 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     return `<a href="${safe(sourceURL(source, target))}" target="_blank" rel="noopener noreferrer">${safe(label ?? source.title)}${target ? ` <span> p.${target}</span>` : ''}</a>`;
   }
 
-  function makeupNotice(plan) {
-    if (!plan.makeupSource) return '';
-    const label = plan.events.some(event => event.makeup)
-      ? '1群の補講・試験は対象クラスの履修者のみ。該当しなければ休み。'
-      : '1群の補講なし（休み）';
-    return `<p class="grade-context">${label} ${sourceLink(plan.makeupSource, undefined, '補講一覧')}</p>`;
+  function planNotices(plan, grade) {
+    const prefix = grade ? `${grade}年 ` : '';
+    const closure = plan.closure;
+    const closed = closure ? `<div class="plan-notice closed"><strong>${prefix}${closureLabel(plan)}</strong>
+      <span>${safe(closure.title)}${closure.kind === 'period' ? `（${rangeLabel(closure.start, closure.end)}）` : ''}</span>
+      ${sourceLink(closure.source, closure.page, '出典')}</div>` : '';
+    const makeup = hasMakeup(plan) ? `<div class="plan-notice makeup"><strong>${prefix}補講日</strong>
+      <span>${safe(plan.makeupDay?.title ?? (plan.activities.length === plan.makeupLessons.length
+        ? '対象科目の履修者のみ。該当する予定がなければ休み。' : '補講・試験は対象科目の履修者のみ。'))}</span>
+      ${sourceLink(plan.makeupSource ?? plan.makeupDay?.source ?? plan.makeupLessons[0]?.source,
+        plan.makeupSource ? undefined : plan.makeupDay?.page ?? plan.makeupLessons[0]?.page, '出典')}</div>` : '';
+    return closed + makeup;
   }
 
   function showDialog(label, content) {
@@ -299,6 +311,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
 
   function showEvent(event) {
     const calendar = isCalendarEvent(event);
+    const lesson = lessonStatus(event);
     const { status, places } = eventPlaces(data, event);
     const source = data.sources[event.source];
     const time = eventTime(data, event);
@@ -312,10 +325,10 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       <strong>${safe(place.room)}</strong>
       ${roomDetails(place)}
     </li>`).join('');
-    const location = rows ? `<ul class="locations">${rows}</ul>${placeMaps(places)}` :
+    const location = lesson === 'cancelled' ? '' : rows ? `<ul class="locations">${rows}</ul>${placeMaps(places)}` :
       isElectiveSlot(event) || event.kind === 'period' || (calendar && status === 'missing') ? '' : `<p>${placeLine(event)}</p>`;
     showDialog(event.grade + '年' + (calendar ? ' / 行事' : event.kind === 'rotation' ? ' / 臨床実習' : ''), `
-      <h2 id="detail-title">${safe(event.title)}</h2>
+      <h2 id="detail-title">${lesson ? badge(lessonLabel(event), lesson) : ''}${safe(lessonTitle(event))}</h2>
       <p class="detail-when">${safe(when)}${event.group && event.kind !== 'rotation' ? ' · ' + safe(event.group) : ''}</p>
       ${event.conflict ? badge('資料間で日程が異なります', 'unknown') : ''}
       ${event.instructors?.length || event.instructorNote ? `<section class="detail-section"><h3>担当教員</h3><p>${safe(event.instructors?.join('、'))}</p>${event.instructorNote ? `<p class="detail-note">${safe(event.instructorNote)}</p>` : ''}</section>` : ''}
@@ -399,11 +412,13 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     const content = order().map(grade => {
       const plan = dayPlan(data, grade, date);
       if (isWeekend(date) && !plan.events.length) return '';
-      const count = plan.events.length;
-      const label = plan.status === 'rotation' ? count + '班' : count ? count + '件' : plan.status === 'slots' ? '公開時間表に予定なし' : '';
+      const count = plan.remaining.length;
+      const label = plan.status === 'rotation' ? count + '班' : count ? count + '件' :
+        plan.status === 'slots' && !plan.closure && !hasMakeup(plan) ? '公開時間表に予定なし' : '';
       return `<section class="grade-card">
         <header class="grade-header">${gradeBadge(grade)}<h2>${grade}年の予定</h2>
-          ${state.pin === grade ? badge('自分の学年', 'pin') : ''}<span class="grade-count">${safe(label)}</span></header>
+          ${state.pin === grade ? badge('自分の学年', 'pin') : ''}<span class="grade-count">${safe(label)}
+          ${plan.cancelledLessons.length ? badge('休講あり', 'cancelled') : ''}</span></header>
         ${gradeContext(grade, date)}${planBody(plan, date)}
       </section>`;
     }).join('');
@@ -413,8 +428,8 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   function cinemaTimeline(date) {
     if (!isDayShown(data, date)) return dayCards(date);
     const plans = order().map(grade => [grade, dayPlan(data, grade, date)]);
-    const events = plans.flatMap(([, plan]) => plan.events);
-    const entries = events.filter(event => !isCalendarEvent(event))
+    const events = plans.flatMap(([, plan]) => plan.remaining);
+    const entries = plans.flatMap(([, plan]) => plan.activities)
       .map(event => ({ event, spans: eventSpans(data, event) }));
     const timed = entries.filter(({ spans }) => spans.length);
     const byStart = (a, b) => minutes(a.spans[0][0]) - minutes(b.spans[0][0]) || a.event.grade - b.event.grade;
@@ -429,7 +444,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       ${rows.map(({ event }) => eventRow(event, { showGrade: true })).join('')}
     </section>`).join('');
     const untimed = plans.map(([grade, plan]) => {
-      const entries = plan.events.filter(event => !isCalendarEvent(event) && !event.allDay && !eventSpans(data, event).length);
+      const entries = plan.activities.filter(event => !event.allDay && !eventSpans(data, event).length);
       const rotations = entries.filter(event => event.kind === 'rotation');
       const items = entries.filter(event => event.kind !== 'rotation');
       if (!entries.length && (grade !== 6 || plan.events.length)) return '';
@@ -441,10 +456,14 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
         ${statusMessage(plan, date)}
       </section>`;
     }).join('');
-    const chart = timed.length || entries.some(({ event }) => event.allDay) ? timeChart(plans, timed, date) :
+    const chart = timed.length || entries.some(({ event }) => event.allDay) || plans.some(([, plan]) => plan.closed)
+      ? timeChart(plans, timed, date) :
       '<p class="message empty">時刻付きの予定はありません。</p>';
-    const firstYear = plans.find(([grade]) => grade === 1)[1];
-    return `${makeupNotice(firstYear)}${calendarRows(events.filter(isCalendarEvent), true)}${chart}${eventsByTime ? `<div class="time-board" aria-label="時刻順の予定">${eventsByTime}</div>` : ''}
+    const cancelled = plans.flatMap(([, plan]) => plan.cancelledLessons);
+    const cancellations = cancelled.length ? `<section class="timeline-cancellations grade-card" aria-label="休講の科目">
+      ${cancelled.map(event => eventRow(event, { showGrade: true })).join('')}</section>` : '';
+    return `${plans.map(([grade, plan]) => planNotices(plan, grade)).join('')}${cancellations}
+      ${calendarRows(events.filter(isCalendarEvent), true)}${chart}${eventsByTime ? `<div class="time-board" aria-label="時刻順の予定">${eventsByTime}</div>` : ''}
       ${untimed ? `<section class="time-other"><h2>時刻指定なし・期間の予定</h2><div class="day-stack">${untimed}</div></section>` : ''}`;
   }
 
@@ -474,18 +493,20 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
         group.bars.push({ ...bar, lane });
       }
       const blocks = groups.map(group => group.bars.map(({ event, start, end, lane }) => {
-        const label = `${grade}年 ${event.title} ${eventTime(data, event)}`;
+        const makeup = lessonStatus(event) === 'makeup';
+        const label = `${grade}年 ${makeup ? lessonLabel(event) + ' ' : ''}${event.title} ${eventTime(data, event)}`;
         const laneWidth = 100 / group.lanes.length;
-        return `<button class="time-block g${grade}" type="button" data-event="${safe(event.id)}" title="${safe(label)}" aria-label="${safe(label)}"
+        return `<button class="time-block g${grade}${makeup ? ' event-makeup' : ''}" type="button" data-event="${safe(event.id)}" title="${safe(label)}" aria-label="${safe(label)}"
           data-start="${start}" data-end="${end}"
           style="--top:${pct(start)}%;--length:${pct(end) - pct(start)}%;--left:${lane * laneWidth}%;--width:${laneWidth}%">
-          <span>${safe(event.title)}</span></button>`;
+          <span>${makeup ? `<b>${safe(lessonLabel(event))} </b>` : ''}${safe(event.title)}</span></button>`;
       }).join('')).join('');
-      const allDay = plan.events.filter(event => event.allDay && !isCalendarEvent(event));
-      const fullDay = !blocks && allDay.length ? allDay.map(event => `<button class="chart-all-day g${grade}" type="button" data-event="${safe(event.id)}">
-        <small>終日</small><strong>${safe(event.title)}</strong></button>`).join('') : '';
-      const undated = !blocks && !fullDay && plan.events.some(event => !isCalendarEvent(event))
-        ? `<a class="chart-undated" href="#untimed-grade-${grade}">${plan.events.some(event => event.kind === 'rotation') ? '臨床実習' : '時刻指定なし'}</a>` : '';
+      const allDay = plan.activities.filter(event => event.allDay);
+      const fullDay = plan.closed ? `<div class="chart-all-day closed"><strong>休校</strong><span>${safe(plan.closure.title)}</span></div>` :
+        !blocks && allDay.length ? allDay.map(event => `<button class="chart-all-day g${grade}" type="button" data-event="${safe(event.id)}">
+          <small>終日</small><strong>${safe(event.title)}</strong></button>`).join('') : '';
+      const undated = !blocks && !fullDay && plan.activities.length
+        ? `<a class="chart-undated" href="#untimed-grade-${grade}">${plan.activities.some(event => event.kind === 'rotation') ? '臨床実習' : '時刻指定なし'}</a>` : '';
       return { grade, blocks, undated, fullDay };
     });
     return `<section class="cinema-chart" aria-label="学年別の時刻表。縦に時刻、横に学年" style="--chart-columns:${columns.length};--hours:${hours}">
@@ -508,16 +529,18 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   function updatePinnedPlan(plan, minute) {
     if (plan.dataset.minute === String(minute)) return;
     plan.dataset.minute = String(minute);
-    const events = dayPlan(data, state.pin, state.date).events.filter(event => !isCalendarEvent(event));
+    const today = dayPlan(data, state.pin, state.date);
+    const events = today.activities;
     const entries = events.flatMap(event => {
-      const title = event.makeup ? `${event.title}（履修者のみ）` : event.title;
+      const title = event.makeup ? `${lessonLabel(event)} ${event.title}（履修者のみ）` : event.title;
       return eventSpans(data, event).map(([start, end]) => ({ start, from: minutes(start), to: minutes(end), title }));
     });
     const active = entries.filter(({ from, to }) => from <= minute && minute < to);
     const next = entries.filter(({ from }) => from > minute).sort((a, b) => a.from - b.from);
     const titles = list => [...new Set(list.map(item => item.title))].join(' ／ ');
     const allDay = events.filter(event => event.allDay).map(event => ({ title: `${event.title}（終日）` }));
-    plan.querySelector('[data-plan-current]').textContent = titles([...allDay, ...active]) || '該当する掲載予定なし';
+    plan.querySelector('[data-plan-current]').textContent = today.closed ? `休校（${today.closure.title}）` :
+      titles([...allDay, ...active]) || '該当する掲載予定なし';
     plan.querySelector('[data-plan-next]').textContent = next.length
       ? `${next[0].start} ${titles(next.filter(({ from }) => from === next[0].from))}` : '本日の掲載予定なし';
   }
@@ -566,6 +589,12 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   }
 
   function daySummary(plan) {
+    const statuses = [
+      plan.closure && badge(closureLabel(plan), 'closed'),
+      hasMakeup(plan) && badge('補講日', 'makeup'),
+      plan.cancelledLessons.length > 0 && badge('休講あり', 'cancelled'),
+    ].filter(Boolean).join(' ');
+    if (statuses) return `${statuses}${plan.closure ? ` ${safe(plan.closure.title)}` : ''}`;
     if (plan.status === 'lecture-ended') return '講義終了後・予定掲載なし';
     if (plan.status === 'unknown') return badge('資料未確認', 'unknown');
     const special = plan.events.find(event => event.annual && !isCalendarEvent(event));
@@ -731,13 +760,22 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       const count = plans.filter(plan => plan.events.length).length;
       const status = !hasCoverage(date) ? '資料未確認' : count ? count + '学年' : '掲載あり';
       const short = !hasCoverage(date) ? '—' : count ? count + '学年' : '資料';
+      const labels = [
+        ['休校', 'closed', plan => plan.closed],
+        ['休業', 'closed', plan => plan.closure && !plan.closed],
+        ['補講', 'makeup', hasMakeup],
+        ['休講', 'cancelled', plan => plan.cancelledLessons.length],
+      ].map(([label, type, matches]) => ({ label, type, affected: grades.filter(grade => matches(plans[grade - 1])) }))
+        .filter(item => item.affected.length);
+      const summary = labels.map(({ label, affected }) => `${label} ${affected.join('・')}年`).join('、');
       return `<button type="button" class="month-date ${date.startsWith(month) ? '' : 'adjacent'}"
-        aria-label="${weekdayLabel(date)} ${status}" data-month-day="${date}" aria-pressed="${date === state.date}"
-        ${date === today ? 'aria-current="date"' : ''}><strong>${Number(date.slice(-2))}</strong><small>${short}</small></button>`;
+        aria-label="${weekdayLabel(date)} ${summary || status}" data-month-day="${date}" aria-pressed="${date === state.date}"
+        ${date === today ? 'aria-current="date"' : ''}><strong>${Number(date.slice(-2))}</strong>
+        ${labels.length ? labels.map(({ label, type }) => badge(label, type)).join('') : `<small>${short}</small>`}</button>`;
     }).join('');
     schedule.innerHTML = `<div class="month-calendar" style="--calendar-columns:${columns.length}" aria-label="月間カレンダー">
       ${columns.map(day => `<span class="month-weekday">${day}</span>`).join('')}${cells}
-      </div><p class="month-key">数字は予定が確認できた学年数を示します。— は資料未確認です。</p>
+      </div><p class="month-key">対象学年は日付を選ぶと確認できます。数字は予定が確認できた学年数、— は資料未確認です。</p>
       <div class="selection-heading"><h2>${weekdayLabel(state.date)}の予定</h2>
       <button type="button" class="pill" data-action="day-view">日別で開く</button></div>${published() ? dayCards(state.date) : unpublishedNotice()}`;
   }

@@ -63,9 +63,19 @@ export const isWeekend = date => utcDate(date).getUTCDay() % 6 === 0;
 export const rangeLabel = (start, end) => dateLabel(start) + '〜' + dateLabel(end);
 export const weekdayLabel = date => dateLabel(date) + '（' + weekday(date) + '）';
 
+export function lessonStatus(event) {
+  if (event.cancelled || /[（(]休講[）)]$/.test(event.title)) return 'cancelled';
+  return event.makeup ? 'makeup' : '';
+}
+
+const isClosure = event => /^(?:休校日?|(?:臨時)?休業日?|[春夏冬]期休業)(?:[（(][^）)]+[）)])?$/.test(event.title);
+const isMakeupDay = event => event.kind === 'annual' && /補講日/.test(event.title);
+const appearsOnWeekend = (event, date) => event.weekend || event.kind === 'lesson' ||
+  (event.date === date && (isClosure(event) || isMakeupDay(event)));
+
 export function isDayShown(data, date, grade = 0) {
   return !isWeekend(date) || data.events.some(event => event.date === date &&
-    (!grade || grade === event.grade) && (event.weekend || event.kind === 'lesson'));
+    (!grade || grade === event.grade) && appearsOnWeekend(event, date));
 }
 
 export function nextShownDay(data, date, direction) {
@@ -79,9 +89,9 @@ export function eventsOn(data, grade, date) {
     if (event.grade !== grade) return false;
     if (event.kind === 'rotation') return !isWeekend(date) && event.activeFrom <= date && date <= event.activeTo &&
       !event.excludedDates?.includes(date);
-    if (event.kind === 'period') return (!isWeekend(date) || (event.weekend && date === event.start)) &&
+    if (event.kind === 'period') return (!isWeekend(date) || (date === event.start && appearsOnWeekend(event, date))) &&
       event.start <= date && date <= event.end;
-    if (isWeekend(date) && !event.weekend && event.kind !== 'lesson') return false;
+    if (isWeekend(date) && !appearsOnWeekend(event, date)) return false;
     return event.date === date;
   }).sort((a, b) => (a.periods?.[0] ?? 99) - (b.periods?.[0] ?? 99));
 }
@@ -90,15 +100,22 @@ export function dayPlan(data, grade, date) {
   const coverage = data.coverage[grade];
   const day = coverage?.days[date];
   const events = eventsOn(data, grade, date);
+  const closure = events.find(event => event.kind === 'period' && isClosure(event)) ?? events.find(isClosure);
+  const makeupDay = events.find(isMakeupDay);
+  const makeupLessons = events.filter(event => lessonStatus(event) === 'makeup');
+  const cancelledLessons = events.filter(event => lessonStatus(event) === 'cancelled');
+  const remaining = events.filter(event => !isClosure(event) && !isMakeupDay(event));
+  const activities = remaining.filter(event => !isCalendarEvent(event) && lessonStatus(event) !== 'cancelled');
   const filled = new Set(events.flatMap(event => event.periods ?? []));
   const ended = data.lectureEnd?.[grade];
   return {
     status: ['slots', 'rotation', 'overview'].includes(day?.kind) ? day.kind :
       events.length ? 'partial' : ended && ended < date && date <= `${data.year + 1}-03-31` ? 'lecture-ended' :
         isWeekend(date) ? 'unknown' : day?.kind ?? 'unknown',
-    events,
+    events, remaining, activities, closure, makeupDay, makeupLessons, cancelledLessons,
+    closed: Boolean(closure && !activities.length && !/再実習|再試験/.test(closure.title)),
     makeupSource: day?.makeupSource,
-    free: (!isWeekend(date) || events.length ? day?.periods ?? [] : []).filter(period => !filled.has(period)),
+    free: (!closure && (!isWeekend(date) || events.length) ? day?.periods ?? [] : []).filter(period => !filled.has(period)),
   };
 }
 
@@ -170,12 +187,13 @@ export function searchEvents(data, query, grade) {
   const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
   return data.events.filter(event => {
-    if ((grade && event.grade !== grade) || (event.date && isWeekend(event.date) && !event.weekend &&
-        event.kind !== 'lesson' && event.kind !== 'period')) return false;
+    if ((grade && event.grade !== grade) || (event.date && isWeekend(event.date) && event.kind !== 'period' &&
+        !appearsOnWeekend(event, event.date))) return false;
     const { status, places } = eventPlaces(data, event);
     const electives = data.electives?.slots[event.electiveSlot]?.choices ?? [];
+    const lesson = lessonStatus(event);
     const searchable = normalize([
-      event.title, event.group, event.note,
+      event.title, event.group, event.note, lesson === 'makeup' ? '補講' : lesson === 'cancelled' ? '休講' : '',
       ...((event.instructors ?? []).flatMap(name => [name, nameKey(name)])),
       status === 'online' ? 'オンライン' : '',
       status === 'ondemand' ? 'オンライン オンデマンド 動画視聴' : '',
