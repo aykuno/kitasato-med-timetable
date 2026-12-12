@@ -112,6 +112,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     if (status === 'online') return '<span class="online-text">オンライン</span>';
     if (status === 'ondemand') return '<span class="online-text">動画視聴（オンデマンド）</span>';
     if (isElectiveSlot(event)) return '<span>科目別の教室・選択肢</span>';
+    if (event.locationLabel) return safe(event.locationLabel);
     if (status === 'missing') return '<span class="missing-text">場所未掲載</span>';
     const list = places.map(place => safe(place.room)).join(' ／ ');
     return list + (status === 'partial' ? ' <span class="missing-text">ほか未掲載</span>' : '');
@@ -229,7 +230,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     const metadata = edition.maps[image];
     const fitWidth = Math.round(metadata.width / metadata.height * 3400) / 100;
     const markers = pins.map(({ point: [x, y], label, origin }, index) => `<span
-      class="map-marker ${origin ? 'origin' : ''}" style="--x:${x}%;--y:${y}%" ${index === 0 ? 'data-map-focus' : ''}>
+      class="map-marker ${origin ? 'origin' : ''} ${y < (image === 'campus' ? 35 : 22) ? 'label-below' : ''}" style="--x:${x}%;--y:${y}%" ${index === 0 ? 'data-map-focus' : ''}>
       <i aria-hidden="true"></i><b>${safe(label)}</b></span>`).join('');
     return `<figure class="map-figure" style="--fit-width:${fitWidth}rem">
       <div class="map-viewport"><div class="map-frame">
@@ -249,7 +250,10 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
         if (!image) continue;
         if (!maps.has(image)) maps.set(image, { label, page: page ?? data.maps[image]?.page, source: place.map, pins: [] });
         const map = maps.get(image);
-        if (pin && !map.pins.some(item => item.label === pin.label)) map.pins.push(pin);
+        if (!pin || map.pins.some(item => item.point.every((v, i) => v === pin.point[i]))) continue;
+        // Keep nearby pins legible in the small campus overview and shared room areas.
+        const labelText = place.site ? pin.label.replace(/^第一総合|^総合/, '') : pin.label;
+        map.pins.push({ ...pin, label: labelText.replace(/^区画(\d+)$/, '$1') });
       }
     }
     return [...maps].map(([image, { label, page, source, pins }]) => mapFigure(image, label, source, page, pins)).join('');
@@ -276,10 +280,64 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     }).join('')}</section>`;
   }
 
-  function roomDetails(place) {
+  function showFloor(floor) {
+    const image = 'new-m-' + floor;
+    const groups = new Map();
+    const facilities = [];
+    for (const [id, place] of Object.entries(data.locations)) {
+      if (place.mapImage === 'new-m-guide' && floor === 1) facilities.push({ id, ...place });
+      if (place.mapImage !== image || !place.number) continue;
+      if (!groups.has(place.number)) groups.set(place.number, []);
+      groups.get(place.number).push({ id, ...place });
+    }
+    const entries = [...groups].sort(([a], [b]) => a - b);
+    const roomButton = place => `<button type="button" class="venue-row" data-place="${safe(place.id)}">
+      <strong>${place.number ? `<b class="room-number">${place.number}</b>` : ''}${safe(place.room)}</strong>
+      <span></span><i class="chevron" aria-hidden="true"></i></button>`;
+    const directory = entries.map(([number, rooms]) => {
+      if (rooms.length === 1) return roomButton(rooms[0]);
+      const first = rooms[0];
+      return `<details class="room-group" data-group="${number}"><summary><b class="room-number">${number}</b>
+        ${safe(first.room.slice(first.id.length))}（${safe(first.id)}〜${safe(rooms.at(-1).id)}）</summary>
+        <p class="detail-note">${safe(first.mapNote)}</p>
+        <div>${rooms.map(room => `<button type="button" class="pill" data-place="${safe(room.id)}">${safe(room.id)}</button>`).join('')}</div></details>`;
+    }).join('');
+    const map = data.maps[image];
+    showDialog('新M号館', `<h2 id="detail-title">${floor}階の教室・施設</h2>
+      <div class="floor-tabs" role="group" aria-label="新M号館の階を選択">
+        ${[1, 2, 3, 4, 5, 6].map(n => `<button type="button" data-floor="${n}" aria-pressed="${n === floor}">${n}階</button>`).join('')}
+      </div>
+      <p class="detail-note">図の番号をタップして教室・施設を表示</p>
+      <div class="floor-plan">${mapFigure(image, '新M号館' + floor + '階の平面図', map.source, map.page)}</div>
+      <div class="floor-list">${directory}</div>
+      ${facilities.length ? `<h3>入口・学生用設備</h3>
+        ${mapFigure('new-m-guide', '新M号館1階の学生関係エリア', 'medEntrances', 27)}
+        <div class="floor-list">${facilities.map(roomButton).join('')}</div>` : ''}`);
+    const frame = dialog.querySelector('.floor-plan .map-frame');
+    for (const [number, rooms] of entries) {
+      const first = rooms[0];
+      for (const { pin } of [first, ...(first.mapExtra ?? [])]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'floor-pin';
+        button.textContent = number;
+        button.style.left = pin.point[0] + '%';
+        button.style.top = pin.point[1] + '%';
+        if (rooms.length === 1) button.dataset.place = first.id;
+        else button.dataset.floorGroup = number;
+        button.setAttribute('aria-label', number + '番 ' + (rooms.length === 1 ? first.room : first.mapNote));
+        frame.append(button);
+      }
+    }
+    dialog.querySelector('.floor-tabs [aria-pressed=true]').focus({ preventScroll: true });
+  }
+
+  function roomDetails(place, compact = false) {
     return `<div class="venue-detail">
-      <p class="detail-when">${safe(place.address ?? [place.building, place.floor].filter(Boolean).join('・'))}</p>
-      ${place.mapNote ? `<p class="detail-note">${safe(place.mapNote)} ${place.roomSource ? sourceLink(place.roomSource) : ''}</p>` : ''}
+      ${place.room === place.building && !place.floor && !place.address ? '' :
+        `<p class="detail-when">${safe(place.address ?? [place.building, place.floor, place.number && '図の' + place.number + '番'].filter(Boolean).join('・'))}</p>`}
+      ${place.mapNote && !compact ? `<p class="detail-note">${safe(place.mapNote)} ${place.roomSource ? sourceLink(place.roomSource) : ''}</p>` : ''}
+      ${place.building === '新M号館' && data.maps['new-m-6'] ? `<button type="button" class="pill" data-floor="${parseInt(place.floor, 10)}">${safe(place.floor)}の教室一覧</button>` : ''}
       <button type="button" class="pill" data-room-events="${safe(place.id)}">この場所の予定</button>
     </div>`;
   }
@@ -323,7 +381,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     const calendarSource = event.calendarSource;
     const rows = places.map(place => `<li>
       <strong>${safe(place.room)}</strong>
-      ${roomDetails(place)}
+      ${roomDetails(place, !!place.site)}
     </li>`).join('');
     const location = lesson === 'cancelled' ? '' : rows ? `<ul class="locations">${rows}</ul>${placeMaps(places)}` :
       isElectiveSlot(event) || event.kind === 'period' || (calendar && status === 'missing') ? '' : `<p>${placeLine(event)}</p>`;
@@ -332,7 +390,10 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       <p class="detail-when">${safe(when)}${event.group && event.kind !== 'rotation' ? ' · ' + safe(event.group) : ''}</p>
       ${event.conflict ? badge('資料間で日程が異なります', 'unknown') : ''}
       ${event.instructors?.length || event.instructorNote ? `<section class="detail-section"><h3>担当教員</h3><p>${safe(event.instructors?.join('、'))}</p>${event.instructorNote ? `<p class="detail-note">${safe(event.instructorNote)}</p>` : ''}</section>` : ''}
-      ${location ? `<section class="detail-section"><h3>場所</h3>${location}
+      ${location ? `<section class="detail-section"><h3>場所</h3>
+        ${rows && event.locationLabel ? `<p class="venue-summary"><strong>${safe(event.locationLabel)}</strong></p>` : ''}
+        ${event.locationNote ? `<p class="detail-note">${safe(event.locationNote)}</p>` : ''}
+        ${location}
         ${status === 'partial' ? '<p class="missing-text">その他の教室は場所未掲載</p>' : ''}
         ${event.kind === 'rotation' ? `<p class="detail-note">参考図・北里大学病院とIPE棟</p>${mapFigure('hospital-overview', '大学病院・IPE全体図', 'hospital', 16)}` : ''}
       </section>` : ''}
@@ -641,12 +702,12 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       : '<p class="message empty">該当する予定はありません。</p>');
   }
 
-  const placeKey = value => value.normalize('NFKC').toLowerCase();
+  const placeKey = value => value.normalize('NFKC').toLowerCase().replace(/m-?(\d+)-?([ab])?/g, 'm$1$2');
 
   function venuesByBuilding(terms = []) {
     const byBuilding = new Map();
     for (const [id, place] of Object.entries(data.locations)) {
-      const searchable = placeKey([id, place.room, place.building, place.floor].join(' '));
+      const searchable = placeKey([id, place.room, place.building, place.floor, place.aliases, place.site].join(' '));
       if (!terms.every(term => searchable.includes(term))) continue;
       if (!byBuilding.has(place.building)) byBuilding.set(place.building, []);
       byBuilding.get(place.building).push({ id, ...place });
@@ -658,7 +719,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     return byBuilding.size ? `<div class="venue-list">${[...byBuilding].map(([building, places]) => `
       <section class="grade-card"><h2>${safe(building)}</h2>
         ${places.map(place => `<button type="button" data-place="${safe(place.id)}" class="venue-row">
-          <strong>${safe(place.room)}</strong><span>${safe(place.floor ?? '学外')}</span><i class="chevron" aria-hidden="true"></i>
+          <strong>${safe(place.room)}</strong><span>${safe(place.floor ?? place.site ?? '学外')}</span><i class="chevron" aria-hidden="true"></i>
         </button>`).join('')}
       </section>`).join('')}</div>` : '';
   }
@@ -690,12 +751,18 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     if (selectMatch && pins.length === 1 && campus.selected !== pins[0]) selectCampusPlace(pins[0]);
   }
 
+  function inCampusArea({ point: [x, y] }) {
+    const [left, top, width, height] = campusAreas[campus.area];
+    return x >= left && x <= left + width && y >= top && y <= top + height;
+  }
+
   function renderPlaces() {
+    if (!inCampusArea(campus.selected)) campus.selected = campusPlaces[0];
     const [left, top, width, height] = campusAreas[campus.area];
     const map = base.maps.campus;
     const frameStyle = `--map-ratio:${map.width * width} / ${map.height * height};
       --image-width:${10000 / width}%;--image-left:${-100 * left / width}%;--image-top:${-100 * top / height}%`;
-    const pins = campusPlaces.map(({ id, mark, point: [x, y], name }) => `
+    const pins = campusPlaces.filter(inCampusArea).map(({ id, mark, point: [x, y], name }) => `
       <button type="button" class="campus-pin" data-campus-place="${id}" aria-label="${safe(name)}"
         style="--x:${100 * (x - left) / width}%;--y:${100 * (y - top) / height}%">${mark}</button>`).join('');
     schedule.innerHTML = `<section id="place-results" class="place-results" aria-label="場所の検索結果" tabindex="-1" hidden></section>
@@ -729,13 +796,19 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
 
   function selectCampusPlace(place) {
     campus.selected = place;
+    if (!inCampusArea(place)) {
+      campus.area = 'full';
+      return renderPlaces();
+    }
     for (const button of schedule.querySelectorAll('[data-campus-place]')) {
       button.setAttribute('aria-pressed', String(button.dataset.campusPlace === place.id));
     }
     schedule.querySelector('[data-campus-detail]').innerHTML = `
       <h2>${safe(place.name)}</h2><p>${safe(place.note)}</p>
       <div class="campus-detail-actions">
-        ${place.building ? '<button type="button" class="pill" data-campus-rooms>教室・平面図</button>' : ''}
+        ${place.id === 'new-m' && data.maps['new-m-6']
+          ? '<button type="button" class="pill" data-floor="1">1〜6階の平面図・教室一覧</button>'
+          : place.building ? '<button type="button" class="pill" data-campus-rooms>教室・平面図</button>' : ''}
         ${place.hospitalMap ? '<button type="button" class="pill" data-campus-hospital>病院・IPEの詳細図</button>' : ''}
         ${place.cafeteria ? '<button type="button" class="pill" data-view="cafeteria">学食メニュー</button>' : ''}
       </div>`;
@@ -1007,6 +1080,14 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   document.addEventListener('click', click => {
     const button = click.target.closest('button');
     if (!button) return;
+    if (button.dataset.floor) return showFloor(Number(button.dataset.floor));
+    if (button.dataset.floorGroup) {
+      const group = dialog.querySelector(`[data-group="${button.dataset.floorGroup}"]`);
+      group.open = true;
+      group.querySelector('summary').focus({ preventScroll: true });
+      group.scrollIntoView({ block: 'center' });
+      return;
+    }
     if (button.dataset.campusArea) {
       campus.area = button.dataset.campusArea;
       campus.enlarged = false;
@@ -1023,8 +1104,9 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       return;
     }
     if (button.dataset.campusPlace) {
+      const fromResults = button.closest('#place-results');
       selectCampusPlace(campusPlaces.find(place => place.id === button.dataset.campusPlace));
-      if (button.closest('#place-results')) {
+      if (fromResults) {
         schedule.querySelector('.campus-board').scrollIntoView({ block: 'start' });
         schedule.querySelector('.campus-pin[aria-pressed="true"]').focus({ preventScroll: true });
       }

@@ -193,12 +193,12 @@ export function searchEvents(data, query, grade) {
     const electives = data.electives?.slots[event.electiveSlot]?.choices ?? [];
     const lesson = lessonStatus(event);
     const searchable = normalize([
-      event.title, event.group, event.note, lesson === 'makeup' ? '補講' : lesson === 'cancelled' ? '休講' : '',
+      event.title, event.group, event.note, event.locationLabel, event.locationNote, lesson === 'makeup' ? '補講' : lesson === 'cancelled' ? '休講' : '',
       ...((event.instructors ?? []).flatMap(name => [name, nameKey(name)])),
       status === 'online' ? 'オンライン' : '',
       status === 'ondemand' ? 'オンライン オンデマンド 動画視聴' : '',
       ...electives.flatMap(choice => [choice.title, choice.teacher, choice.location, choice.mode]),
-      ...places.flatMap(({ building, floor, room }) => [building, floor, room]),
+      ...places.flatMap(({ building, floor, room, aliases }) => [building, floor, room, aliases]),
     ].join(' '));
     return terms.every(term => searchable.includes(term));
   });

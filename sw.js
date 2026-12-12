@@ -1,7 +1,7 @@
 const base = new URL(self.registration.scope);
 const url = file => new URL(file, base).href;
 const cachePrefix = 'timetable:' + base.href + ':offline-';
-const cacheName = cachePrefix + 'v10';
+const cacheName = cachePrefix + 'v11';
 const shell = [
   './', 'index.html', 'gate.css', 'unlock.js', 'manifest.webmanifest',
   'app/app.js', 'app/model.js', 'app/styles.css', 'app/mobile.js', 'app/campus.js',
