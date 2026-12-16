@@ -222,21 +222,23 @@ dialog::backdrop { background: #122a2b83; }
 }
 
 .tabs { grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 48rem; }
-.tabs:has([data-view=cafeteria]) { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: 53rem; }
+.tabs:has([data-view=cafeteria]) { grid-template-columns: repeat(8, minmax(0, 1fr)); max-width: 57rem; }
 .tabs button { gap: .3rem; white-space: nowrap; }
 .icon-person::before { content: ""; position: absolute; top: 0; left: .32rem; width: .38rem; height: .38rem; border: 1.5px solid; border-radius: 50%; }
 .icon-person::after { content: ""; position: absolute; left: .12rem; bottom: 0; width: .78rem; height: .38rem; border: 1.5px solid; border-radius: .38rem .38rem .12rem .12rem; }
 .event-teacher { color: #445e57; font-size: .83rem; line-height: 1.35; overflow-wrap: anywhere; }
 .month-calendar { display: grid; grid-template-columns: repeat(var(--calendar-columns, 5), minmax(0, 1fr)); gap: .33rem; margin-top: .8rem; }
 .month-weekday { text-align: center; min-height: 1.7rem; color: var(--muted); font-size: .87rem; font-weight: 660; }
-.month-date { display: grid; min-width: 0; min-height: 3.34rem; gap: .07rem; place-content: center; text-align: center; padding: .2rem .04rem; border: 1px solid var(--line); border-radius: .57rem; background: white; }
+.month-date { display: grid; min-width: 0; min-height: 3.34rem; gap: .18rem; align-content: start; text-align: center; padding: .27rem .1rem; border: 1px solid var(--line); border-radius: .57rem; background: white; }
 .month-date strong { font-size: 1rem; line-height: 1.12; }
 .month-date small { font-size: .7rem; color: var(--muted); white-space: nowrap; }
 .month-date.adjacent { background: #edf2ef; color: #526762; }
 .month-date[aria-current="date"] { border-color: var(--green); }
 .month-date[aria-pressed="true"] { color: white; background: var(--green); border-color: var(--green); }
 .month-date[aria-pressed="true"] small { color: white; }
-.month-date .badge { padding-inline: .22rem; justify-self: center; }
+.month-date .month-mark { display: grid; gap: .04rem; padding: .14rem .05rem; border-radius: .24rem; font-size: .68rem; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; }
+.month-mark > b { font-weight: 760; }
+.month-mark > span { font-size: .64rem; }
 .month-key, .section-note { font-size: .86rem; color: var(--muted); line-height: 1.6; margin: .45rem 0 .65rem; }
 .selection-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: 1.12rem 0 .58rem; }
 .selection-heading h2 { font-size: 1.12rem; }
@@ -360,10 +362,21 @@ dialog::backdrop { background: #122a2b83; }
 .annual-event .when strong { color: #744c1a; }
 .calendar-events { margin: .35rem 0; background: #fffbef; border-radius: .5rem; }
 .annual-list { list-style: none; margin: 0; padding: 0; }
-.annual-row { display: grid; gap: .3rem; width: 100%; padding: .65rem .4rem; min-height: 2.8rem; border: 0; border-bottom: 1px solid var(--line); text-align: left; }
+.annual-grades { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .12rem; max-width: 30rem; margin-bottom: .75rem; }
+.annual-grades button { padding-inline: .15rem; min-height: 2.65rem; }
+.annual-months, .annual-sources { display: flex; flex-wrap: wrap; gap: .42rem .64rem; margin-block: .85rem; }
+.annual-months a { display: inline-flex; align-items: center; text-decoration: none; }
+.annual-month { margin-bottom: .68rem; scroll-margin-top: 4rem; }
+.annual-month h2 { padding: .6rem .8rem; background: var(--mint); font-size: .94rem; }
+.annual-row { display: grid; gap: .22rem; width: 100%; padding: .62rem .8rem; min-height: 2.8rem; border: 0; border-bottom: 1px solid var(--line); text-align: left; }
 .annual-row:hover { background: var(--mint); }
 .annual-row span { color: var(--muted); font-size: .8rem; }
 .annual-row strong { font-size: .93rem; }
+.annual-pending { margin: .5rem 0; padding-inline: 1.8rem .8rem; font-size: .88rem; line-height: 1.7; }
+.annual-sources { font-size: .82rem; }
+@media (min-width: 960px) {
+  main[data-view=annual] { max-width: 47rem; }
+}
 .clock-guide { margin-top: .8rem; padding: .65rem .8rem; border: 1px solid var(--line); border-radius: .7rem; background: white; font-size: .9rem; }
 .clock-guide summary, .venue-route summary { cursor: pointer; font-weight: 720; color: var(--green); min-height: 1.75rem; }
 .clock-guide h3 { margin-top: .7rem; font-size: .9rem; }

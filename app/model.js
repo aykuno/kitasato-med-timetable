@@ -68,14 +68,17 @@ export function lessonStatus(event) {
   return event.makeup ? 'makeup' : '';
 }
 
-const isClosure = event => /^(?:休校日?|(?:臨時)?休業日?|[春夏冬]期休業)(?:[（(][^）)]+[）)])?$/.test(event.title);
+const isClosure = event => /^(?:(?:臨時)?休[校業]日?|[春夏冬]期休業)(?:[（(][^）)]+[）)])?$/.test(event.title);
+export const closureLabel = event => /休校/.test(event.title) ? '休校' : '休業';
 const isMakeupDay = event => event.kind === 'annual' && /補講日/.test(event.title);
 const appearsOnWeekend = (event, date) => event.weekend || event.kind === 'lesson' ||
   (event.date === date && (isClosure(event) || isMakeupDay(event)));
+const periodOnWeekend = (event, date) => event.weekendDates?.includes(date) ||
+  (date === event.start && appearsOnWeekend(event, date));
 
 export function isDayShown(data, date, grade = 0) {
-  return !isWeekend(date) || data.events.some(event => event.date === date &&
-    (!grade || grade === event.grade) && appearsOnWeekend(event, date));
+  return !isWeekend(date) || data.events.some(event => (!grade || grade === event.grade) &&
+    (event.kind === 'period' ? periodOnWeekend(event, date) : event.date === date && appearsOnWeekend(event, date)));
 }
 
 export function nextShownDay(data, date, direction) {
@@ -89,11 +92,26 @@ export function eventsOn(data, grade, date) {
     if (event.grade !== grade) return false;
     if (event.kind === 'rotation') return !isWeekend(date) && event.activeFrom <= date && date <= event.activeTo &&
       !event.excludedDates?.includes(date);
-    if (event.kind === 'period') return (!isWeekend(date) || (date === event.start && appearsOnWeekend(event, date))) &&
+    if (event.kind === 'period') return (!isWeekend(date) || periodOnWeekend(event, date)) &&
       event.start <= date && date <= event.end;
     if (isWeekend(date) && !appearsOnWeekend(event, date)) return false;
     return event.date === date;
   }).sort((a, b) => (a.periods?.[0] ?? 99) - (b.periods?.[0] ?? 99));
+}
+
+export function annualEvents(data, grade) {
+  const entries = new Map();
+  for (const event of data.events) {
+    if (event.grade !== grade || !(event.annual || event.kind === 'annual' || isCalendarEvent(event))) continue;
+    const start = event.dateRange?.[0] ?? event.start ?? event.date;
+    const end = event.dateRange?.[1] ?? event.end ?? start;
+    const key = [event.title.normalize('NFKC'), start, end].join('|');
+    if (!entries.has(key) || event.date === start) entries.set(key, { event, start, end });
+  }
+  const rows = [...entries.values()];
+  return rows.filter(({ event, start, end }) => start !== end || !isClosure(event) ||
+    !rows.some(row => row.start !== row.end && row.event.title === event.title && row.start <= start && start <= row.end))
+    .sort((a, b) => a.start.localeCompare(b.start));
 }
 
 export function dayPlan(data, grade, date) {

@@ -3,7 +3,7 @@ import { campusAreas, campusPlaces } from './campus.js';
 import {
   grades, tokyoClock, tokyoToday, academicYear, academicRange, shift, weekOf, shiftMonth, monthDates, dateLabel, weekday,
   weekdayLabel, rangeLabel, dayPlan, isCalendarEvent, mergeCalendarEvents, eventPlaces, eventTime, eventSpans, minutes, isWeekend, isDayShown,
-  nextShownDay, searchEvents, nameMatches, sourceURL, lessonStatus,
+  nextShownDay, searchEvents, nameMatches, sourceURL, lessonStatus, closureLabel, annualEvents,
 } from './model.js';
 
 function safe(value) {
@@ -18,6 +18,8 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   const controls = document.querySelector('#controls');
   const schedule = document.querySelector('#schedule');
   const dialog = document.querySelector('#detail');
+  const monthTab = document.querySelector('.tabs [data-view="month"]');
+  monthTab.insertAdjacentHTML('afterend', '<button type="button" data-view="annual">年間</button>');
   const placeTab = document.querySelector('.tabs [data-view="places"]');
   placeTab.lastChild.textContent = '地図';
   placeTab.setAttribute('aria-label', '地図・場所');
@@ -33,7 +35,6 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   const maxPublishedYear = Math.max(...editions.keys());
   const officialTimetable = { title: '北里大学医学部の公開時間表', url: 'https://www.kitasato-u.ac.jp/med/visitor/student.html' };
   let data, eventIndex, teacherNames;
-  const hasCoverage = date => grades.some(grade => ['slots', 'rotation', 'overview', 'partial'].includes(dayPlan(data, grade, date).status));
   const inRange = date => data.range.start <= date && date <= data.range.end;
   const inCurrentYear = () => inRange(tokyoToday());
   const todayInYear = () => inCurrentYear() ? tokyoToday() : data.range.start;
@@ -48,6 +49,8 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   } catch { /* Browser storage is optional. */ }
   if (!years().includes(preferredYear) || preferredYear === academicYear(clockDate)) preferredYear = 0;
   const state = { view: 'today', date: clockDate, pin: grades.includes(pinned) ? pinned : 0, weekGrade: 0, searchGrade: 0, query: '', roomFilter: '', placeQuery: '', facultyQuery: '', facultyTeacher: '', dayMode: 'list' };
+  state.monthGrade = 0;
+  state.annualGrade = state.pin || 1;
   const campus = { area: 'medicine', selected: campusPlaces[0], enlarged: false };
   const kanaKey = value => value.normalize('NFKC').replace(/[ァ-ヶ]/g, char => String.fromCharCode(char.charCodeAt(0) - 96));
   const teacherReading = name => data.teacherReadings?.[name] ?? (/^[ぁ-ゖァ-ヶー・\s]+$/.test(name) ? name : '');
@@ -101,7 +104,6 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   const dateValid = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value));
   const badge = (label, type = '') => `<span class="badge ${type}">${safe(label)}</span>`;
   const gradeBadge = grade => `<span class="grade-badge g${grade}">${grade}<small>年</small></span>`;
-  const closureLabel = plan => plan.closed ? '休校' : '休業期間';
   const hasMakeup = plan => plan.makeupLessons.length > 0 || Boolean(plan.makeupDay);
   const lessonLabel = event => lessonStatus(event) === 'cancelled' ? '休講' : /試験/.test(event.title) ? '補講日の試験' : '補講';
   const lessonTitle = event => lessonStatus(event) === 'cancelled' ? event.title.replace(/[（(]休講[）)]$/, '').trim() : event.title;
@@ -207,7 +209,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   function planNotices(plan, grade) {
     const prefix = grade ? `${grade}年 ` : '';
     const closure = plan.closure;
-    const closed = closure ? `<div class="plan-notice closed"><strong>${prefix}${closureLabel(plan)}</strong>
+    const closed = closure ? `<div class="plan-notice closed"><strong>${prefix}${closureLabel(closure)}</strong>
       <span>${safe(closure.title)}${closure.kind === 'period' ? `（${rangeLabel(closure.start, closure.end)}）` : ''}</span>
       ${sourceLink(closure.source, closure.page, '出典')}</div>` : '';
     const makeup = hasMakeup(plan) ? `<div class="plan-notice makeup"><strong>${prefix}補講日</strong>
@@ -367,16 +369,16 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       <p class="clock-sources">${sourceLink('medicineElectiveRules')} ${sourceLink('generalOptions')}</p>${groups}`);
   }
 
-  function showEvent(event) {
+  function showEvent(event, annual = false) {
     const calendar = isCalendarEvent(event);
     const lesson = lessonStatus(event);
     const { status, places } = eventPlaces(data, event);
     const source = data.sources[event.source];
     const time = eventTime(data, event);
-    const when = event.kind === 'rotation'
+    const when = annual && event.dateRange ? rangeLabel(...event.dateRange) : event.kind === 'rotation'
       ? rangeLabel(event.start, event.end) + ' · ' + event.group
       : event.kind === 'period' ? `${rangeLabel(event.start, event.end)}${event.allDay ? ' · 終日表示' : 'の期間'}`
-        : [weekdayLabel(event.date), !calendar && event.periods ? event.periods.join('・') + '限' : '',
+        : [weekdayLabel(event.date) + (event.openEnded ? '〜' : ''), !calendar && event.periods ? event.periods.join('・') + '限' : '',
           event.mode === 'ondemand' ? '視聴時刻の指定なし' : time].filter(Boolean).join(' · ');
     const calendarSource = event.calendarSource;
     const rows = places.map(place => `<li>
@@ -414,6 +416,9 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
         : `${data.year}年度の時間表は未収録です。`}</p>
       <section class="detail-section"><h3>表示の意味</h3>
         <dl class="legend"><dt>空き</dt><dd>掲載された時限の欄が空白です。</dd>
+        <dt>休業・休校</dt><dd>資料に記載された対象学年に表示します。</dd>
+        <dt>休講</dt><dd>科目・時限・クラス単位の取り消しです。</dd>
+        <dt>補講</dt><dd>対象科目の履修者に指定された授業・試験です。</dd>
         <dt>行事</dt><dd>学部暦に記載された節目や式典、祝日などです。</dd>
         <dt>場所未掲載</dt><dd>予定の記載があり、個別の場所は資料から確定できません。</dd>
         <dt>資料未確認</dt><dd>当日の時間割や詳細を収録できていない範囲です。</dd></dl>
@@ -431,23 +436,39 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       ? `<p class="grade-context">${dateLabel(ended)} 総合講義終了</p>` : '';
   }
 
-  function showAnnual(grade) {
-    const groups = new Map();
-    for (const event of data.events.filter(entry => entry.grade === grade && entry.annual)) {
-      const key = event.title + '|' + (event.dateRange?.[0] ?? event.date);
-      if (!groups.has(key)) groups.set(key, event);
+  function renderAnnual() {
+    const grade = state.annualGrade;
+    const entries = annualEvents(data, grade);
+    const pending = (data.annualNotes ?? []).filter(note => note.grade === grade);
+    const months = new Map();
+    for (const { event, start, end } of entries) {
+      const month = start.slice(0, 7);
+      if (!months.has(month)) months.set(month, []);
+      const dates = start === end ? weekdayLabel(start) + (event.openEnded ? '〜' : '') :
+        `${dateLabel(start)}〜${end.startsWith(month.slice(0, 4)) ? dateLabel(end) : yearLabel(end)}`;
+      months.get(month).push(`<li><button type="button" class="annual-row" data-annual-event="${safe(event.id)}">
+        <span>${safe(dates)}${event.timeLabel ? ` · ${safe(event.timeLabel)}` : ''}</span>
+        <strong>${safe(event.title)} ${event.conflict ? badge('日程に差異', 'unknown') : ''}</strong>
+      </button></li>`);
     }
-    const rows = [...groups.values()].sort((a, b) => eventDate(a).localeCompare(eventDate(b)))
-      .map(event => {
-        const date = eventDate(event);
-        const last = event.end ?? event.dateRange?.[1];
-        const dates = yearLabel(date) + (last ? '〜' + (date.slice(0,4) === last.slice(0,4) ? dateLabel(last) : yearLabel(last)) : '');
-        return `<li><button type="button" class="annual-row" data-annual-event="${safe(event.id)}">
-          <span>${safe(dates)}</span><strong>${safe(event.title)}</strong>
-        </button></li>`;
-      }).join('');
-    showDialog(grade + '年', `<h2 id="detail-title">${grade}年の年度予定</h2>
-      <p class="detail-when">${data.year}年度の公開資料から確認できた主な予定</p><ul class="annual-list">${rows}</ul>`);
+    const sections = [...months].map(([month, rows]) => `<section class="annual-month grade-card" id="annual-${month}">
+      <h2>${Number(month.slice(0, 4))}年${Number(month.slice(5))}月</h2><ul class="annual-list">${rows.join('')}</ul></section>`).join('');
+    const monthKeys = [...months.keys()];
+    const jumps = monthKeys.map(month => {
+      const monthNumber = month.slice(5);
+      const repeated = monthKeys.some(other => other !== month && other.endsWith(monthNumber));
+      const year = repeated ? `${month.slice(2, 4)}年` : '';
+      return `<a class="pill" href="#annual-${month}">${year}${Number(monthNumber)}月</a>`;
+    }).join('');
+    const sources = ['calendar', grade <= 4 ? `g${grade}annual` : `g${grade}`, ...(grade === 6 ? ['mock'] : [])]
+      .filter(key => data.sources[key]);
+    schedule.innerHTML = `
+      ${jumps ? `<nav class="annual-months" aria-label="年間行事予定の月へ移動">${jumps}</nav>` : ''}
+      ${sections || '<p class="message empty">この学年の年間行事予定は未収録です。</p>'}
+      ${pending.length ? `<section class="annual-month grade-card"><h2>日程未公表</h2><ul class="annual-pending">
+        ${pending.map(note => `<li>${safe(note.title)} ${sourceLink(note.source, note.page, '出典')}</li>`).join('')}
+      </ul></section>` : ''}
+      ${sources.length ? `<p class="annual-sources">${sources.map(key => sourceLink(key)).join('')}</p>` : ''}`;
   }
 
   function showYearMonths() {
@@ -468,9 +489,9 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       <p class="detail-note">1群の物理学実験・生物学実験・化学実験は大学の授業時間資料に別規定があります。4・5年の臨床実習は配置表の期間を表示します。</p></details>`;
   }
 
-  function dayCards(date) {
-    if (!isDayShown(data, date)) return '<p class="message empty">この土日には公開資料に掲載された予定がありません。</p>';
-    const content = order().map(grade => {
+  function dayCards(date, gradeFilter = 0) {
+    if (!isDayShown(data, date, gradeFilter)) return '<p class="message empty">この土日には公開資料に掲載された予定がありません。</p>';
+    const content = (gradeFilter ? [gradeFilter] : order()).map(grade => {
       const plan = dayPlan(data, grade, date);
       if (isWeekend(date) && !plan.events.length) return '';
       const count = plan.remaining.length;
@@ -563,7 +584,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
           <span>${makeup ? `<b>${safe(lessonLabel(event))} </b>` : ''}${safe(event.title)}</span></button>`;
       }).join('')).join('');
       const allDay = plan.activities.filter(event => event.allDay);
-      const fullDay = plan.closed ? `<div class="chart-all-day closed"><strong>休校</strong><span>${safe(plan.closure.title)}</span></div>` :
+      const fullDay = plan.closed ? `<div class="chart-all-day closed"><strong>${safe(plan.closure.title)}</strong></div>` :
         !blocks && allDay.length ? allDay.map(event => `<button class="chart-all-day g${grade}" type="button" data-event="${safe(event.id)}">
           <small>終日</small><strong>${safe(event.title)}</strong></button>`).join('') : '';
       const undated = !blocks && !fullDay && plan.activities.length
@@ -600,7 +621,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     const next = entries.filter(({ from }) => from > minute).sort((a, b) => a.from - b.from);
     const titles = list => [...new Set(list.map(item => item.title))].join(' ／ ');
     const allDay = events.filter(event => event.allDay).map(event => ({ title: `${event.title}（終日）` }));
-    plan.querySelector('[data-plan-current]').textContent = today.closed ? `休校（${today.closure.title}）` :
+    plan.querySelector('[data-plan-current]').textContent = today.closed ? today.closure.title :
       titles([...allDay, ...active]) || '該当する掲載予定なし';
     plan.querySelector('[data-plan-next]').textContent = next.length
       ? `${next[0].start} ${titles(next.filter(({ from }) => from === next[0].from))}` : '本日の掲載予定なし';
@@ -651,7 +672,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
 
   function daySummary(plan) {
     const statuses = [
-      plan.closure && badge(closureLabel(plan), 'closed'),
+      plan.closure && badge(closureLabel(plan.closure), 'closed'),
       hasMakeup(plan) && badge('補講日', 'makeup'),
       plan.cancelledLessons.length > 0 && badge('休講あり', 'cancelled'),
     ].filter(Boolean).join(' ');
@@ -824,33 +845,42 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   function renderMonth() {
     const month = state.date.slice(0, 7);
     const dates = monthDates(state.date);
+    const gradeFilter = state.monthGrade;
+    const visibleGrades = gradeFilter ? [gradeFilter] : grades;
     const columns = ['月', '火', '水', '木', '金', ...['土', '日'].filter(day =>
-      dates.some(date => inRange(date) && weekday(date) === day && isDayShown(data, date)))];
+      dates.some(date => inRange(date) && weekday(date) === day && isDayShown(data, date, gradeFilter)))];
     const today = tokyoToday();
     const cells = dates.filter(date => columns.includes(weekday(date))).map(date => {
-      if (!inRange(date) || !isDayShown(data, date)) return '<span class="month-spacer" aria-hidden="true"></span>';
-      const plans = grades.map(grade => dayPlan(data, grade, date));
+      if (!inRange(date) || !isDayShown(data, date, gradeFilter)) return '<span class="month-spacer" aria-hidden="true"></span>';
+      const plans = visibleGrades.map(grade => ({ grade, ...dayPlan(data, grade, date) }));
       const count = plans.filter(plan => plan.events.length).length;
-      const status = !hasCoverage(date) ? '資料未確認' : count ? count + '学年' : '掲載あり';
-      const short = !hasCoverage(date) ? '—' : count ? count + '学年' : '資料';
+      const covered = plans.some(plan => ['slots', 'rotation', 'overview', 'partial'].includes(plan.status));
+      const status = !covered ? '資料未確認' : count ? count + '学年に予定あり' : '掲載あり';
+      const short = !covered ? '—' : count ? (gradeFilter ? '予定あり' : count + '学年') : '資料';
       const labels = [
-        ['休校', 'closed', plan => plan.closed],
-        ['休業', 'closed', plan => plan.closure && !plan.closed],
+        ['休校', 'closed', plan => plan.closure && closureLabel(plan.closure) === '休校'],
+        ['休業', 'closed', plan => plan.closure && closureLabel(plan.closure) === '休業'],
         ['補講', 'makeup', hasMakeup],
         ['休講', 'cancelled', plan => plan.cancelledLessons.length],
-      ].map(([label, type, matches]) => ({ label, type, affected: grades.filter(grade => matches(plans[grade - 1])) }))
-        .filter(item => item.affected.length);
-      const summary = labels.map(({ label, affected }) => `${label} ${affected.join('・')}年`).join('、');
+      ].flatMap(([label, type, matches]) => {
+        const affected = plans.filter(matches).map(plan => plan.grade);
+        if (!affected.length) return [];
+        const scope = affected.length === grades.length ? '全学年' : affected.join('・') + '年';
+        return [{ label, type, scope }];
+      });
+      const summary = labels.map(({ label, scope }) => `${scope} ${label}`).join('、');
       return `<button type="button" class="month-date ${date.startsWith(month) ? '' : 'adjacent'}"
         aria-label="${weekdayLabel(date)} ${summary || status}" data-month-day="${date}" aria-pressed="${date === state.date}"
         ${date === today ? 'aria-current="date"' : ''}><strong>${Number(date.slice(-2))}</strong>
-        ${labels.length ? labels.map(({ label, type }) => badge(label, type)).join('') : `<small>${short}</small>`}</button>`;
+        ${labels.length ? labels.map(({ label, type, scope }) =>
+          `<span class="badge month-mark ${type}"><b>${label}</b><span>${scope}</span></span>`).join('') : `<small>${short}</small>`}</button>`;
     }).join('');
     schedule.innerHTML = `<div class="month-calendar" style="--calendar-columns:${columns.length}" aria-label="月間カレンダー">
       ${columns.map(day => `<span class="month-weekday">${day}</span>`).join('')}${cells}
-      </div><p class="month-key">対象学年は日付を選ぶと確認できます。数字は予定が確認できた学年数、— は資料未確認です。</p>
-      <div class="selection-heading"><h2>${weekdayLabel(state.date)}の予定</h2>
-      <button type="button" class="pill" data-action="day-view">日別で開く</button></div>${published() ? dayCards(state.date) : unpublishedNotice()}`;
+      </div><p class="month-key">休講・補講は科目単位です。日付を押すと、同じ日の授業や実習も見られます。— は資料未確認です。</p>
+      <div class="selection-heading"><h2>${weekdayLabel(state.date)}${gradeFilter ? ' ' + gradeFilter + '年' : ''}の予定</h2>
+      <button type="button" class="pill" data-action="day-view">日別で開く</button></div>
+      ${published() ? dayCards(state.date, gradeFilter) : unpublishedNotice()}`;
   }
 
   function renderFaculty() {
@@ -975,6 +1005,12 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   }
 
   function renderControls() {
+    if (state.view === 'annual') {
+      controls.innerHTML = `<header class="view-title"><div><h1>年間行事予定</h1><p>${data.year}年度</p></div></header>
+        <div class="annual-grades segmented" role="group" aria-label="年間行事予定の学年">${grades.map(grade =>
+          `<button type="button" data-annual-grade="${grade}" aria-pressed="${state.annualGrade === grade}">${grade}年</button>`).join('')}</div>`;
+      return;
+    }
     if (state.view === 'cafeteria') {
       const currentWeek = weekOf(state.date).filter(inRange);
       const weeks = (data.cafeteria?.weeks ?? []).filter(week => inRange(week.start));
@@ -1029,6 +1065,8 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     </div></div>
     ${personField}
     ${dateNavigation(target, label)}
+    ${isMonth && published() ? `<div class="filters"><label class="select-label">表示学年
+      <select id="month-grade">${options(state.monthGrade, '全学年')}</select></label></div>` : ''}
     ${isMonth || isFaculty || !published() ? '' : `<div class="filters">
       ${isWeek ? `<label class="select-label">表示学年 <select id="week-grade">${options(state.weekGrade, '全学年')}</select></label>` :
         `<div class="segmented" role="group" aria-label="表示形式">
@@ -1056,14 +1094,12 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    archive.innerHTML = ['places', 'cafeteria'].includes(state.view) ? '' : `<aside class="archive"><span><strong>${data.year}年度${published() ? '資料' : ''}</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
+    archive.innerHTML = ['annual', 'places', 'cafeteria'].includes(state.view) ? '' : `<aside class="archive"><span><strong>${data.year}年度${published() ? '資料' : ''}</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
       <span class="archive-links"><button type="button" class="text-button" data-year-months>月を選ぶ</button>
       <button type="button" class="text-button" data-mobile-settings>インストール・オフライン</button>
-      ${data.electives ? '<button type="button" class="text-button" data-elective-catalog>1年の選択科目</button>' : ''}
-      ${published() ? `<button type="button" class="text-button" data-annual="5">5年の年度予定</button>
-      <button type="button" class="text-button" data-annual="6">6年の年度予定・模試</button>` : ''}</span></aside>`;
+      ${data.electives ? '<button type="button" class="text-button" data-elective-catalog>1年の選択科目</button>' : ''}</span></aside>`;
     renderControls();
-    if (!published() && ['today', 'week', 'search', 'faculty'].includes(state.view)) {
+    if (!published() && ['today', 'week', 'annual', 'search', 'faculty'].includes(state.view)) {
       schedule.innerHTML = unpublishedNotice();
       updateClock(tokyoClock());
       return;
@@ -1072,6 +1108,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     if (state.view === 'week') renderWeek();
     if (state.view === 'search') renderSearch();
     if (state.view === 'month') renderMonth();
+    if (state.view === 'annual') renderAnnual();
     if (state.view === 'faculty') renderFaculty();
     if (state.view === 'places') renderPlaces();
     if (state.view === 'cafeteria') renderCafeteria();
@@ -1144,8 +1181,13 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       schedule.querySelector('[aria-pressed="true"]')?.focus();
       return;
     }
-    if (button.dataset.annual) return showAnnual(Number(button.dataset.annual));
-    if (button.dataset.annualEvent) return showEvent(eventIndex.get(button.dataset.annualEvent));
+    if (button.dataset.annualGrade) {
+      state.annualGrade = Number(button.dataset.annualGrade);
+      render();
+      controls.querySelector('[data-annual-grade][aria-pressed="true"]').focus();
+      return;
+    }
+    if (button.dataset.annualEvent) return showEvent(eventIndex.get(button.dataset.annualEvent), true);
     if (button.dataset.dayMode) {
       state.dayMode = button.dataset.dayMode;
       render();
@@ -1235,6 +1277,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     else if (target.id === 'pin-grade') {
       setPinnedGrade(Number(target.value));
     } else if (target.id === 'week-grade') state.weekGrade = Number(target.value);
+    else if (target.id === 'month-grade') state.monthGrade = Number(target.value);
     else if (target.id === 'search-grade') state.searchGrade = Number(target.value);
     else if (target.id === 'food-week' && dateValid(target.value) && inRange(target.value)) state.date = target.value;
     else return;
