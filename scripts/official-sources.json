@@ -50,6 +50,14 @@
     "sha256": "9f1952459badae934bf82ad1a5a2c48da81deedcff5f2237fcd80fa26a03f38a",
     "title": "月"
   },
+  "https://drive.google.com/file/d/1eGj9tWB5ygMTghqABORqgWt-zyg2Civf/view": {
+    "driveTitle": "2026(後期)休講補講一覧 (2026.12.11).pdf",
+    "index": "https://sites.google.com/st.kitasato-u.ac.jp/2026/休講補講教室変更",
+    "kind": "drive",
+    "pageCount": 6,
+    "previewSha256": "a77d390bbebb6e15b1cc8a57120dabbd9bb6ec8789de38132854e3bfe5d34570",
+    "title": "【12.11更新】休講・補講情報"
+  },
   "https://drive.google.com/file/d/1nGaPHMIfV7w4hovHSf4zUdp3l-D9R3pG/view": {
     "index": "https://sites.google.com/st.kitasato-u.ac.jp/2026/時間割",
     "kind": "drive",
@@ -58,14 +66,6 @@
     ],
     "sha256": "69ecfb8ab1997f06da67f56eeee06b094f6b50943f973e2d396fbb9af5c9b883",
     "title": "土"
-  },
-  "https://drive.google.com/file/d/1eGj9tWB5ygMTghqABORqgWt-zyg2Civf/view": {
-    "driveTitle": "2026(後期)休講補講一覧 (2026.12.11).pdf",
-    "index": "https://sites.google.com/st.kitasato-u.ac.jp/2026/休講補講教室変更",
-    "kind": "drive",
-    "pageCount": 6,
-    "previewSha256": "a77d390bbebb6e15b1cc8a57120dabbd9bb6ec8789de38132854e3bfe5d34570",
-    "title": "【12.11更新】休講・補講情報"
   },
   "https://drive.google.com/file/d/1tSA96oo8nKWKyjpfv3_TWsXrehyo2Rh1/view": {
     "driveTitle": "★2026年12月補講期間学生掲示12.8更新.pdf",
@@ -185,36 +185,6 @@
     "sha256": "bbd592af37780cdd2336b588bd59088bf17e816f2c9b52e6f12b827da7aa200f",
     "title": "4年 臨床実習配置表（54期生）"
   },
-  "https://www.kitasato-u.ac.jp/med/albums/abm.php?f=abm00050407.pdf&n=2026%E5%B9%B4%E5%BA%A62M%E5%BE%8C%E6%9C%9F%E9%80%B1%E9%96%93%E6%99%82%E9%96%93%E8%A1%A8%EF%BC%88%E6%9B%B4%E6%96%B012.3%EF%BC%89.pdf": {
-    "index": "https://www.kitasato-u.ac.jp/med/visitor/student.html",
-    "kind": "pdf",
-    "pages": [
-      "5d40fe51de39e6df0b07c6ce189ad075e7397db42ee9e823a6a7d7a14c9da85c",
-      "f2456a914cb5f9d8887f473e3e0a10787f2595f1ee4566de76c582c74660c345",
-      "bbfd058cffc723e9989740088536ec38595280f1029bbbae107679068140debe",
-      "87d2cb1792073760b35f3c19bc62f418bd945f8de9483de502f86b1181fb683b",
-      "85b1e5a93450243766263213ce6a272b863afdee4d0f03e86826db45db303018",
-      "c2598dd71e493c0ba1ef2d0bd4f5dd3ede6ddae361c5737f14b2ddff3db2c535",
-      "23e4de0c1898f01fb43453e857aed111fead35d64d6695f3c149399d71aadd5a",
-      "50c67b1d63d7e22b0b747e2a6b7c8a26beba97609aa2fcb889485a7e1913a8c3",
-      "742eddbed23819b35769e0685094ef3bb2d7c13f1b2ca68dffe97ffd6ac57d92",
-      "7c499c8398a54f70b087cc016b0759580f1d72aa503d23a619ed1b69a9f880f1",
-      "dab56384dd07a7c2446e1b62de20a36792e4035202406fa6f2d570fa18202b56",
-      "567e3886f843ffb3a29a5d97dab398ffbcae72a4187939de29c47304fa1679bf",
-      "61369bf5c9347255f3e867dfa684f1485e040ab7bbbfaf7098437e8488397192",
-      "9900414b0375a66dd0f223e7a6bea46c9ab5ca70c822bc00831e1268c0765700",
-      "f70464a73aa5154c1e7e8a7f1a3ff48f34375f75099baad6cf94e0c707dbf622",
-      "52d66426d4ba0dfa57117bfb3a0f5dac75f8105364cafb93f2bdc48923589874",
-      "bc3ac39fc94de9c4ede7f600001b3a324bb24ebed9610635ed9bc8395d15b5ef",
-      "8b0ac0487e5a2469798686940aa5d21b1e0e23fac3df85d82b7c3ac3a4b0f138",
-      "6d718e46ef3d864785085cbce388eb8a6bed4452ebdd74a3aecebdfdc68d8d02",
-      "f7450ba68814e7f264185811e304be90e3c30852dff9eac2e5c312a28b76bf27",
-      "4d92ceec5800c737e5094648f746b502686a1eadbd8c0ba57ef907062ad2e580",
-      "205106c4124b3feb28daa354f2ab57c0cfa96453122f9e0bc15cefeeeb787057"
-    ],
-    "sha256": "da93d7da3b802a5fe216b8fb25d70b2732e4b57b33135ce5836becc4d8aa279a",
-    "title": "2026年度医学部第2学年後期週間時間表(更新12/3)"
-  },
   "https://www.kitasato-u.ac.jp/med/albums/abm.php?f=abm00050489.pdf&n=2026%E5%B9%B4%E5%BA%A63M%E5%BE%8C%E6%9C%9F%E9%80%B1%E9%96%93%E6%99%82%E9%96%93%E8%A1%A8%EF%BC%88%E6%9B%B4%E6%96%B012.8%EF%BC%89.pdf": {
     "index": "https://www.kitasato-u.ac.jp/med/visitor/student.html",
     "kind": "pdf",
@@ -270,5 +240,36 @@
     ],
     "sha256": "b8882e863763d7d7d0665d8e1ad79225e8051c27df1edf509b1cf32dc09d9cfe",
     "title": "2026年度医学部第1学年後期週間時間表(更新12/9)"
+  },
+  "https://www.kitasato-u.ac.jp/med/albums/abm.php?f=abm00050510.pdf&n=2026%E5%B9%B4%E5%BA%A62M%E5%BE%8C%E6%9C%9F%E9%80%B1%E9%96%93%E6%99%82%E9%96%93%E8%A1%A8%EF%BC%88%E6%9B%B4%E6%96%B012.16%EF%BC%89.pdf": {
+    "index": "https://www.kitasato-u.ac.jp/med/visitor/student.html",
+    "kind": "pdf",
+    "pages": [
+      "5d40fe51de39e6df0b07c6ce189ad075e7397db42ee9e823a6a7d7a14c9da85c",
+      "f2456a914cb5f9d8887f473e3e0a10787f2595f1ee4566de76c582c74660c345",
+      "bbfd058cffc723e9989740088536ec38595280f1029bbbae107679068140debe",
+      "87d2cb1792073760b35f3c19bc62f418bd945f8de9483de502f86b1181fb683b",
+      "85b1e5a93450243766263213ce6a272b863afdee4d0f03e86826db45db303018",
+      "c2598dd71e493c0ba1ef2d0bd4f5dd3ede6ddae361c5737f14b2ddff3db2c535",
+      "6ade388269aa1707e4040a6e472a09959dfd2e863592b274a372b74f6128af97",
+      "50c67b1d63d7e22b0b747e2a6b7c8a26beba97609aa2fcb889485a7e1913a8c3",
+      "742eddbed23819b35769e0685094ef3bb2d7c13f1b2ca68dffe97ffd6ac57d92",
+      "fd19776e81d0016156593ebc973ddd35c658a001e03398e3b8fa320e70b56411",
+      "dab56384dd07a7c2446e1b62de20a36792e4035202406fa6f2d570fa18202b56",
+      "567e3886f843ffb3a29a5d97dab398ffbcae72a4187939de29c47304fa1679bf",
+      "61369bf5c9347255f3e867dfa684f1485e040ab7bbbfaf7098437e8488397192",
+      "9900414b0375a66dd0f223e7a6bea46c9ab5ca70c822bc00831e1268c0765700",
+      "f70464a73aa5154c1e7e8a7f1a3ff48f34375f75099baad6cf94e0c707dbf622",
+      "52d66426d4ba0dfa57117bfb3a0f5dac75f8105364cafb93f2bdc48923589874",
+      "1b6e9f13865d1e04754bdf8766bd4f809a0b5d1430eb50e461702f23ba69d708",
+      "8b0ac0487e5a2469798686940aa5d21b1e0e23fac3df85d82b7c3ac3a4b0f138",
+      "fb3939a477b85098e2f3a1e648d24c68462f25bfa20765e863c46aa56db7d3bd",
+      "f7450ba68814e7f264185811e304be90e3c30852dff9eac2e5c312a28b76bf27",
+      "4d92ceec5800c737e5094648f746b502686a1eadbd8c0ba57ef907062ad2e580",
+      "205106c4124b3feb28daa354f2ab57c0cfa96453122f9e0bc15cefeeeb787057",
+      "170a73a673763793a2d34b0bba09cec9b7d6b00e67869abcb24d0d7e22e152fa"
+    ],
+    "sha256": "66109f8235b9773047c657d7bd14d64317952e5dec05fe235e36b2ce7a1ab1dc",
+    "title": "2026年度医学部第2学年後期週間時間表(更新12/16)"
   }
 }
