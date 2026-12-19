@@ -1,7 +1,7 @@
 const base = new URL(self.registration.scope);
 const url = file => new URL(file, base).href;
 const cachePrefix = 'timetable:' + base.href + ':offline-';
-const cacheName = cachePrefix + 'v12';
+const cacheName = cachePrefix + 'v13';
 const shell = [
   './', 'index.html', 'gate.css', 'unlock.js', 'manifest.webmanifest',
   'app/app.js', 'app/model.js', 'app/styles.css', 'app/mobile.js', 'app/campus.js',
@@ -94,6 +94,7 @@ self.addEventListener('fetch', event => {
   const requested = new URL(event.request.url);
   if (requested.origin !== base.origin || !requested.pathname.startsWith(base.pathname)) return;
   requested.search = '';
+  requested.hash = '';
   const address = requested.href;
   if (address === manifestURL || shellURLs.has(address)) {
     event.respondWith(readableResource(address, event.request, address === manifestURL));

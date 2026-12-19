@@ -14,20 +14,42 @@ function safe(value) {
 
 export function mountTimetable(base, mapUrls, additionalEditions = []) {
   const main = document.querySelector('main');
-  const archive = document.querySelector('#archive');
+  const rangeBar = document.querySelector('#archive');
   const controls = document.querySelector('#controls');
   const schedule = document.querySelector('#schedule');
   const dialog = document.querySelector('#detail');
-  const monthTab = document.querySelector('.tabs [data-view="month"]');
-  monthTab.insertAdjacentHTML('afterend', '<button type="button" data-view="annual">年間</button>');
-  const placeTab = document.querySelector('.tabs [data-view="places"]');
-  placeTab.lastChild.textContent = '地図';
-  placeTab.setAttribute('aria-label', '地図・場所');
+  const tabs = document.querySelector('.tabs');
+  const ranges = { today: '日別', week: '週間', month: '月間', annual: '年間' };
+  let lastRange = 'today';
+  const icon = path => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+  const sections = [
+    ['timetable', '時間割', 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2ZM8 3v4m8-4v4M3 10h18M8 14h1m4 0h3m-8 3h1m4 0h3'],
+    ['search', '検索', 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6'],
+    ['faculty', '教員', 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2'],
+    ['places', '地図', 'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z'],
+    ['cafeteria', '学食', 'M4 3v6a3 3 0 0 0 6 0V3M7 3v18M19 3c-3 1-5 6-5 11h5m0-11v18'],
+  ];
+  tabs.innerHTML = sections.map(([key, name, path]) =>
+    `<button type="button" data-view="${key}">${icon(path)}${name}</button>`).join('');
+  rangeBar.className = 'range-bar';
+  rangeBar.innerHTML = `<div class="segmented ranges" role="group" aria-label="時間割の表示期間">
+    ${Object.entries(ranges).map(([key, label]) => `<button type="button" data-view="${key}">${label}</button>`).join('')}
+    </div><p class="current-clock"><span>日本時間</span><time data-clock></time></p>
+    <button type="button" class="month-link" data-year-months>月を選ぶ</button>`;
   const mastheadEdition = document.querySelector('.edition');
   const yearControl = document.createElement('select');
   yearControl.id = 'edition-year';
   yearControl.setAttribute('aria-label', '年度');
   mastheadEdition.replaceChildren(yearControl);
+  const historyLink = `<a href="#updates" class="updates-link" aria-haspopup="dialog">${icon('M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2')}更新履歴</a>`;
+  mastheadEdition.insertAdjacentHTML('afterend', historyLink);
+  const footer = document.querySelector('.footer');
+  const links = document.createElement('div');
+  links.className = 'footer-links';
+  links.innerHTML = `${historyLink}<button type="button" data-elective-catalog>1年の選択科目</button>
+    <button type="button" data-mobile-settings>インストール・オフライン</button>`;
+  links.append(footer.querySelector('#about'));
+  footer.prepend(links);
 
   const editions = new Map([base, ...additionalEditions].map(edition => [
     edition.year, { ...edition, events: mergeCalendarEvents(edition.events) },
@@ -56,7 +78,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   const teacherReading = name => data.teacherReadings?.[name] ?? (/^[ぁ-ゖァ-ヶー・\s]+$/.test(name) ? name : '');
   const collator = new Intl.Collator('ja');
   const eventDate = event => event.kind === 'rotation' || event.kind === 'period' ? event.start : event.date;
-  const yearLabel = date => Number(date.slice(0, 4)) + '年' + dateLabel(date);
+  const yearLabel = date => `${date.slice(0, 4)}年${Number(date.slice(5, 7))}月${Number(date.slice(8))}日`;
   const showableEvent = event => !event.date || !isWeekend(event.date) || event.weekend || ['lesson', 'period'].includes(event.kind);
 
   function chooseYear(year) {
@@ -410,6 +432,48 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       </section>${placeRoutes(places)}`);
   }
 
+  function showUpdates(filter = 'all') {
+    const rows = [
+      ...(data.updates ?? []).map(item => ({ ...item, category: 'schedule' })),
+      ...(base.appUpdates ?? []).map(item => ({ ...item, category: 'app' })),
+    ].filter(item => filter === 'all' || item.category === filter)
+      .sort((a, b) => b.publishedOn.localeCompare(a.publishedOn));
+    const filters = { all: 'すべて', schedule: '時間割', app: 'アプリ' };
+    const entries = rows.map((item, index) => {
+      const { publishedOn, grade, date, title, detail, source, updated, page } = item;
+      const isApp = item.category === 'app';
+      const day = dateValid(date) && inRange(date);
+      const heading = rows[index - 1]?.publishedOn !== publishedOn
+        ? `<h3><time datetime="${safe(publishedOn)}">${safe(yearLabel(publishedOn))}</time></h3>` : '';
+      return `${heading}<article class="update-entry">
+        <div class="update-meta">${badge(isApp ? 'アプリ' : '時間割', isApp ? 'soft' : 'pin')}
+          ${grades.includes(grade) ? gradeBadge(grade) : ''}
+          ${day ? `<span>対象日 ${safe(weekdayLabel(date))}</span>` : ''}</div>
+        <h4>${safe(title)}</h4>${detail ? `<p>${safe(detail)}</p>` : ''}
+        ${updated ? `<small>公式資料の更新日　${safe(yearLabel(updated))}</small>` : ''}
+        ${day || data.sources[source] ? `<div class="update-actions">
+          ${day ? `<button type="button" class="pill" data-update-day="${safe(date)}" data-grade="${safe(grade)}">${safe(dateLabel(date))}の時間割へ</button>` : ''}
+          ${source ? sourceLink(source, page, '公式資料') : ''}</div>` : ''}
+      </article>`;
+    }).join('');
+    showDialog(`${data.year}年度の時間割・アプリ`, `<h2 id="detail-title">更新履歴</h2>
+      <p class="detail-note">ビューアに反映した日付順です。</p>
+      <div class="segmented update-filters" role="group" aria-label="更新の種類">${Object.entries(filters).map(([key, label]) =>
+        `<button type="button" data-update-filter="${key}" aria-pressed="${filter === key}">${label}</button>`).join('')}</div>
+      <div class="update-list">${entries || '<p class="detail-note">この年度の更新履歴はまだありません。</p>'}</div>`);
+  }
+
+  function syncUpdates() {
+    if (location.hash === '#updates') showUpdates();
+    else if (dialog.open && dialog.querySelector('.update-list')) dialog.close();
+  }
+  window.addEventListener('hashchange', syncUpdates);
+  dialog.addEventListener('close', () => {
+    if (location.hash === '#updates' && !dialog.open) {
+      history.replaceState(history.state, '', location.pathname + location.search);
+    }
+  });
+
   function showAbout() {
     showDialog(data.year + '年度', `<h2 id="detail-title">収録範囲・資料一覧</h2>
       <p class="detail-when">${published() ? `${yearLabel(data.range.start)}〜${yearLabel(data.range.end)}の公開資料を収録しています。年間時間表と週間時間表の出典は予定詳細に表示します。`
@@ -497,7 +561,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       const count = plan.remaining.length;
       const label = plan.status === 'rotation' ? count + '班' : count ? count + '件' :
         plan.status === 'slots' && !plan.closure && !hasMakeup(plan) ? '公開時間表に予定なし' : '';
-      return `<section class="grade-card">
+      return `<section class="grade-card" data-grade="${grade}" tabindex="-1">
         <header class="grade-header">${gradeBadge(grade)}<h2>${grade}年の予定</h2>
           ${state.pin === grade ? badge('自分の学年', 'pin') : ''}<span class="grade-count">${safe(label)}
           ${plan.cancelledLessons.length ? badge('休講あり', 'cancelled') : ''}</span></header>
@@ -628,8 +692,8 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   }
 
   function updateClock(now) {
-    const readout = controls.querySelector('[data-clock]');
-    if (!readout) return;
+    if (state.view !== 'today') return;
+    const readout = rangeBar.querySelector('[data-clock]');
     readout.textContent = now.time;
     readout.dateTime = `${now.date}T${now.time}+09:00`;
 
@@ -994,13 +1058,13 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     return inRange(date) ? date : null;
   }
 
-  function dateNavigation(target, label) {
+  function dateNavigation(target, label, reset) {
     return `<div class="date-nav">
       <button type="button" data-action="prev" aria-label="前の${target}" ${navigationDate(-1) ? '' : 'disabled'}>‹</button>
-      <div class="date-title">${label}</div>
+      <label class="date-title date-input">${label}<i class="icon icon-day" aria-hidden="true"></i>
+        <input type="date" aria-label="日付を選択" value="${state.date}" min="${data.range.start}" max="${data.range.end}"></label>
       <button type="button" data-action="next" aria-label="次の${target}" ${navigationDate(1) ? '' : 'disabled'}>›</button>
-      <label class="date-input"><i class="icon icon-day" aria-hidden="true"></i><input type="date" aria-label="日付を選択"
-        value="${state.date}" min="${data.range.start}" max="${data.range.end}"></label>
+      <button type="button" class="reset-date" data-action="current">${inCurrentYear() ? reset : '年度初め'}</button>
     </div>`;
   }
 
@@ -1014,9 +1078,8 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     if (state.view === 'cafeteria') {
       const currentWeek = weekOf(state.date).filter(inRange);
       const weeks = (data.cafeteria?.weeks ?? []).filter(week => inRange(week.start));
-      controls.innerHTML = `<header class="view-title"><div><h1>学食メニュー</h1><p>相模原キャンパス · ${state.date.slice(0, 4)}年</p></div>
-        <button type="button" class="pill" data-action="current">${inCurrentYear() ? '本日' : '年度初め'}</button></header>
-        ${dateNavigation('日', weekdayLabel(state.date))}
+      controls.innerHTML = `<header class="view-title"><h1>学食メニュー</h1><p>相模原キャンパス</p></header>
+        ${dateNavigation('日', yearLabel(state.date) + '（' + weekday(state.date) + '）', '今日')}
         <div class="days food-days" style="--day-count:${currentWeek.length}" aria-label="同じ週の日を選ぶ">${currentWeek.map(date =>
           `<button type="button" data-cafe-day="${date}" aria-label="${weekdayLabel(date)}" aria-pressed="${date === state.date}"><small>${weekday(date)}</small><strong>${Number(date.slice(-2))}</strong></button>`).join('')}</div>
         ${weeks.length ? `<label class="select-label food-archive">収録メニュー <select id="food-week">
@@ -1034,7 +1097,8 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       return;
     }
     if (state.view === 'search') {
-      controls.innerHTML = `<header class="view-title"><h1>予定を検索</h1></header>${published() ?
+      controls.innerHTML = `<header class="view-title"><h1>予定を検索</h1>
+        ${data.electives ? '<button type="button" class="pill" data-elective-catalog>1年の選択科目</button>' : ''}</header>${published() ?
         `<div class="search-controls"><label class="search-field"><i class="icon icon-search" aria-hidden="true"></i>
           <input id="query" type="search" autocomplete="off" aria-label="科目名・教室名・建物名・教員名" placeholder="科目名・教室名・建物名・教員名" value="${safe(state.query)}"></label>
           <label class="select-label">学年 <select id="search-grade">${options(state.searchGrade, '全学年')}</select></label>
@@ -1052,19 +1116,14 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
     const first = week[0] ?? state.date;
     const days = week.filter(date => isDayShown(data, date));
     const label = isMonth ? state.date.slice(0, 4) + '年' + Number(state.date.slice(5, 7)) + '月' :
-      weekMode ? rangeLabel(first, end ?? first) : weekdayLabel(state.date);
+      weekMode ? first.slice(0, 4) + '年 ' + rangeLabel(first, end ?? first) : yearLabel(state.date) + '（' + weekday(state.date) + '）';
     const title = isFaculty ? '教員の時間割' : isMonth ? '月間時間割' : isWeek ? '週間時間割' : '日別時間割';
     const target = isMonth ? '月' : weekMode ? '週' : '日';
     const personField = isFaculty && published() ? `<label class="search-field teacher-field"><i class="icon icon-search" aria-hidden="true"></i>
       <input id="faculty-query" type="search" autocomplete="off" aria-label="教員名" placeholder="教員名・読みで検索" value="${safe(state.facultyQuery)}"></label>` : '';
-    controls.innerHTML = `<div class="view-title"><div>
-      <h1>${title}</h1><p>${Number((weekMode ? first : state.date).slice(0, 4))}年</p>
-    </div><div class="view-title-actions">
-      ${state.view === 'today' ? '<p class="current-clock"><span>現在時刻（日本時間）</span><time data-clock></time></p>' : ''}
-      <button type="button" class="pill" data-action="current">${inCurrentYear() ? (isMonth ? '今月' : weekMode ? '今週' : '本日') : '年度初め'}</button>
-    </div></div>
+    controls.innerHTML = `<div class="${isFaculty ? 'view-title' : 'visually-hidden'}"><h1>${title}</h1></div>
     ${personField}
-    ${dateNavigation(target, label)}
+    ${dateNavigation(target, label, isMonth ? '今月' : weekMode ? '今週' : '今日')}
     ${isMonth && published() ? `<div class="filters"><label class="select-label">表示学年
       <select id="month-grade">${options(state.monthGrade, '全学年')}</select></label></div>` : ''}
     ${isMonth || isFaculty || !published() ? '' : `<div class="filters">
@@ -1090,16 +1149,20 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
 
   function render() {
     main.dataset.view = state.view;
-    document.querySelectorAll('.tabs button').forEach(button => {
-      if (button.dataset.view === state.view) button.setAttribute('aria-current', 'page');
+    const timetable = Object.hasOwn(ranges, state.view);
+    if (timetable) lastRange = state.view;
+    tabs.querySelectorAll('button').forEach(button => {
+      if (button.dataset.view === (timetable ? 'timetable' : state.view)) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
-    archive.innerHTML = ['annual', 'places', 'cafeteria'].includes(state.view) ? '' : `<aside class="archive"><span><strong>${data.year}年度${published() ? '資料' : ''}</strong> ${rangeLabel(data.range.start, data.range.end)}</span>
-      <span class="archive-links"><button type="button" class="text-button" data-year-months>月を選ぶ</button>
-      <button type="button" class="text-button" data-mobile-settings>インストール・オフライン</button>
-      ${data.electives ? '<button type="button" class="text-button" data-elective-catalog>1年の選択科目</button>' : ''}</span></aside>`;
+    rangeBar.hidden = !timetable;
+    rangeBar.querySelector('.current-clock').hidden = state.view !== 'today';
+    rangeBar.querySelector('.month-link').hidden = state.view === 'today';
+    rangeBar.querySelectorAll('[data-view]').forEach(button =>
+      button.setAttribute('aria-pressed', String(button.dataset.view === state.view)));
+    links.querySelector('[data-elective-catalog]').hidden = !data.electives;
     renderControls();
-    if (!published() && ['today', 'week', 'annual', 'search', 'faculty'].includes(state.view)) {
+    if (!published() && !['places', 'cafeteria'].includes(state.view)) {
       schedule.innerHTML = unpublishedNotice();
       updateClock(tokyoClock());
       return;
@@ -1117,6 +1180,22 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   document.addEventListener('click', click => {
     const button = click.target.closest('button');
     if (!button) return;
+    if (button.dataset.updateFilter) {
+      showUpdates(button.dataset.updateFilter);
+      dialog.querySelector('[data-update-filter][aria-pressed="true"]').focus({ preventScroll: true });
+      return;
+    }
+    if (button.dataset.updateDay) {
+      const grade = Number(button.dataset.grade);
+      dialog.close();
+      Object.assign(state, { date: button.dataset.updateDay, view: 'today', dayMode: 'list' });
+      render();
+      const card = grades.includes(grade) && schedule.querySelector(`.grade-card[data-grade="${grade}"]`);
+      (card || controls.querySelector('[data-action="current"]')).focus({ preventScroll: true });
+      if (card) card.scrollIntoView({ block: 'start' });
+      else window.scrollTo(0, 0);
+      return;
+    }
     if (button.dataset.floor) return showFloor(Number(button.dataset.floor));
     if (button.dataset.floorGroup) {
       const group = dialog.querySelector(`[data-group="${button.dataset.floorGroup}"]`);
@@ -1236,8 +1315,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       return;
     }
     if (button.dataset.view) {
-      state.view = button.dataset.view;
-      if (state.view === 'today') state.date = todayInYear();
+      state.view = button.dataset.view === 'timetable' ? lastRange : button.dataset.view;
     }
     else if (button.dataset.cafeDay) state.date = button.dataset.cafeDay;
     else if (button.dataset.monthDay) state.date = button.dataset.monthDay;
@@ -1256,6 +1334,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
       if (action === 'current') state.date = todayInYear();
     } else return;
     render();
+    if (button.dataset.view || button.dataset.action === 'day-view') window.scrollTo(0, 0);
     if (button.dataset.action && state.view !== 'search') {
       document.querySelector(`#controls [data-action="${button.dataset.action}"]`)?.focus();
     } else if (button.dataset.monthDay) {
@@ -1300,6 +1379,7 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   });
 
   render();
+  syncUpdates();
   let clockTimer;
   function syncClockTimer() {
     clearInterval(clockTimer);
