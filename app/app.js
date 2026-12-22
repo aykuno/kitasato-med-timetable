@@ -1016,14 +1016,15 @@ export function mountTimetable(base, mapUrls, additionalEditions = []) {
   }
 
   function renderCafeteria() {
-    const { places, weeks, l1Hours } = data.cafeteria ?? {};
+    const { places, weeks, l1Hours, l1HoursPeriods = [] } = data.cafeteria ?? {};
     const date = state.date;
+    const period = l1HoursPeriods.find(entry => entry.from <= date && date <= entry.through) ?? l1Hours;
     const edition = weeks?.find(week => week.days[date]);
     const day = edition?.days[date];
-    const hours = cafeteriaHours(date, day, l1Hours);
+    const hours = cafeteriaHours(date, day, period);
     const canShowMenu = day?.items?.length > 0;
     const source = edition && cafeteriaLink({ url: edition.image, label: '食堂が公開した週間献立表' });
-    const hoursSource = hours && cafeteriaLink({ url: l1Hours.source, label: '11月の営業案内' });
+    const hoursSource = hours && cafeteriaLink({ url: period.source, label: Number(period.from.slice(5, 7)) + '月の営業案内' });
     schedule.innerHTML = Object.entries(places ?? {}).map(([id, place]) => {
       const isL1 = id === 'l1';
       return `<section class="grade-card food-card">
